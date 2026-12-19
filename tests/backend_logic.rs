@@ -1103,3 +1103,38 @@ fn single_stack_only_exit_commit_tolerates_missing_ipv6_but_not_a_leak() {
     );
     s.cleanup();
 }
+
+#[test]
+fn set_settings_persists_and_rejects_invalid_without_partial_write() {
+    let _g = file_lock().lock().unwrap_or_else(|e| e.into_inner());
+    let s = Scenario::new("settings");
+    s.settings(&[]);
+    let rc = s.run(&[
+        "set-settings",
+        "watch_interval=25",
+        "strict_dual_stack=1",
+        "health_check=0",
+        "probe_attempts=4",
+        "probe_ok=3",
+    ]);
+    assert_eq!(rc, 0, "valid settings must persist");
+    let cfg = h5000m_netmode::config::AppConfig::load();
+    assert_eq!(cfg.watch_interval, 25);
+    assert!(cfg.strict_dual_stack);
+    assert!(!cfg.health_check);
+    assert_eq!(cfg.probe_attempts, 4);
+    assert_eq!(cfg.probe_ok, 3);
+
+    // Out-of-range and cross-field invalid updates must fail with 64 and
+    // leave every previously persisted value untouched.
+    let rc = s.run(&["set-settings", "watch_interval=1", "health_check=1"]);
+    assert_eq!(rc, 64);
+    let rc = s.run(&["set-settings", "probe_attempts=2", "probe_ok=3"]);
+    assert_eq!(rc, 64);
+    let cfg = h5000m_netmode::config::AppConfig::load();
+    assert_eq!(cfg.watch_interval, 25);
+    assert!(!cfg.health_check);
+    assert_eq!(cfg.probe_attempts, 4);
+    assert_eq!(cfg.probe_ok, 3);
+    s.cleanup();
+}

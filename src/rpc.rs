@@ -35,6 +35,8 @@ pub fn usage() {
   get-device-map             current manual mapping\n\
   set-device-map <role> <dev>\n\
   eth-candidates             sections that could be the wired fallback\n\
+  get-settings               print editable runtime settings key=value\n\
+  set-settings key=value...  validate and persist runtime settings\n\
   eth-fallback get|set <sections>"
     );
 }
@@ -611,6 +613,192 @@ async fn cmd_eth_fallback(args: &[String]) -> i32 {
     }
 }
 
+/// Editable runtime settings exposed by `get-settings` / `set-settings`.
+/// Order is stable so the drawer's form and the CLI output stay aligned.
+const EDITABLE_SETTINGS: &[(&str, u32, u32)] = &[
+    ("watcher", 0, 1),
+    ("watch_interval", 3, 3600),
+    ("health_check", 0, 1),
+    ("health_probe_interval", 0, 3600),
+    ("strict_dual_stack", 0, 1),
+    ("switch_wait_ipv4", 1, 300),
+    ("switch_wait_ipv6", 1, 300),
+    ("switch_budget", 5, 600),
+    ("switch_settle", 0, 60),
+    ("switch_settle_warm", 0, 60),
+    ("switch_cooldown", 0, 3600),
+    ("hotplug_debounce", 0, 60),
+    ("probe_attempts", 1, 10),
+    ("probe_ok", 1, 10),
+    ("probe_fail_streak", 1, 100),
+];
+
+fn setting_bool(v: bool) -> &'static str {
+    if v {
+        "1"
+    } else {
+        "0"
+    }
+}
+
+fn current_settings(cfg: &AppConfig) -> Vec<(&'static str, String)> {
+    vec![
+        ("watcher", setting_bool(cfg.watcher).into()),
+        ("watch_interval", cfg.watch_interval.to_string()),
+        ("health_check", setting_bool(cfg.health_check).into()),
+        (
+            "health_probe_interval",
+            cfg.health_probe_interval.to_string(),
+        ),
+        (
+            "strict_dual_stack",
+            setting_bool(cfg.strict_dual_stack).into(),
+        ),
+        ("switch_wait_ipv4", cfg.switch_wait_ipv4.to_string()),
+        ("switch_wait_ipv6", cfg.switch_wait_ipv6.to_string()),
+        ("switch_budget", cfg.switch_budget.to_string()),
+        ("switch_settle", cfg.switch_settle.to_string()),
+        ("switch_settle_warm", cfg.switch_settle_warm.to_string()),
+        ("switch_cooldown", cfg.switch_cooldown.to_string()),
+        ("hotplug_debounce", cfg.hotplug_debounce.to_string()),
+        ("probe_attempts", cfg.probe_attempts.to_string()),
+        ("probe_ok", cfg.probe_ok.to_string()),
+        ("probe_fail_streak", cfg.probe_fail_streak.to_string()),
+    ]
+}
+
+fn normalize_setting_value(key: &str, raw: &str) -> std::result::Result<String, String> {
+    let (_, lo, hi) = EDITABLE_SETTINGS
+        .iter()
+        .find(|(k, _, _)| *k == key)
+        .ok_or_else(|| format!("unknown setting: {key}"))?;
+    let v = raw.trim();
+    let is_bool = matches!(key, "watcher" | "health_check" | "strict_dual_stack");
+    if is_bool {
+        return match v {
+            "1" | "true" | "yes" | "on" => Ok("1".into()),
+            "0" | "false" | "no" | "off" => Ok("0".into()),
+            _ => Err(format!("{key} expects 0 or 1, got {raw}")),
+        };
+    }
+    if v.is_empty() || !v.chars().all(|c| c.is_ascii_digit()) {
+        return Err(format!("{key} expects an integer, got {raw}"));
+    }
+    let n: u32 = v
+        .parse()
+        .map_err(|_| format!("{key} is out of range: {raw}"))?;
+    if n < *lo || n > *hi {
+        return Err(format!("{key} must be in {lo}..{hi}, got {n}"));
+    }
+    Ok(n.to_string())
+}
+
+/// Parse and validate all supplied `key=value` updates against `cfg`.
+/// Returns only changed pairs, in EDITABLE_SETTINGS order, so a no-op save
+/// never writes UCI or reloads the watchdog.
+fn parse_settings_updates(
+    cfg: &AppConfig,
+    args: &[String],
+) -> std::result::Result<Vec<(&'static str, String)>, String> {
+    let current = current_settings(cfg);
+    let mut merged: Vec<String> = current.iter().map(|(_, v)| v.clone()).collect();
+    let index_of = |key: &str| EDITABLE_SETTINGS.iter().position(|(k, _, _)| *k == key);
+    for arg in args {
+        let (key, raw) = arg
+            .split_once('=')
+            .ok_or_else(|| format!("invalid setting argument (expected key=value): {arg}"))?;
+        let idx = index_of(key).ok_or_else(|| format!("unknown setting: {key}"))?;
+        merged[idx] = normalize_setting_value(key, raw)?;
+    }
+    let attempts_idx = index_of("probe_attempts").unwrap();
+    let ok_idx = index_of("probe_ok").unwrap();
+    let attempts: u32 = merged[attempts_idx].parse().unwrap_or(0);
+    let ok: u32 = merged[ok_idx].parse().unwrap_or(0);
+    if ok > attempts {
+        return Err(format!(
+            "probe_ok ({ok}) must not exceed probe_attempts ({attempts})"
+        ));
+    }
+    let mut changed = Vec::new();
+    for (i, (key, old)) in current.iter().enumerate() {
+        if merged[i] != *old {
+            changed.push((*key, merged[i].clone()));
+        }
+    }
+    Ok(changed)
+}
+
+/// `get-settings`: editable settings with resolved defaults/clamps.
+fn cmd_get_settings(cfg: &AppConfig) {
+    for (k, v) in current_settings(cfg) {
+        println!("{k}={v}");
+    }
+}
+
+/// `set-settings key=value...`: validate every argument first, persist all
+/// changes in one UCI batch, then reload the procd watcher only if `watcher`
+/// actually flipped. Runtime options are read fresh by reconcile/health, so
+/// no route or interface is touched here.
+async fn cmd_set_settings(cfg: &AppConfig, args: &[String]) -> i32 {
+    let changes = match parse_settings_updates(cfg, args) {
+        Ok(c) => c,
+        Err(msg) => {
+            eprintln!("{msg}");
+            return 64;
+        }
+    };
+    if changes.is_empty() {
+        return 0;
+    }
+    if !state::acquire_lock_async(5).await {
+        eprintln!("another exit policy update is already running");
+        return 2;
+    }
+    let lines: Vec<String> = changes
+        .iter()
+        .map(|(k, v)| format!("set h5000m_netmode.settings.{k}={v}"))
+        .collect();
+    let rc = if crate::switch::transaction::apply_uci_lines(&lines, "h5000m_netmode")
+        .await
+        .is_err()
+    {
+        eprintln!("failed to persist runtime settings");
+        1
+    } else {
+        0
+    };
+    state::release_lock();
+    if rc != 0 {
+        return rc;
+    }
+    let watcher_changed = changes.iter().any(|(k, _)| *k == "watcher");
+    if watcher_changed {
+        // watcher=0 must stop procd from respawning the watch loop, and
+        // watcher=1 must start it; other settings are picked up live.
+        let _ = crate::system::command::run_bounded(
+            "/etc/init.d/h5000m-netmode",
+            &["reload"],
+            std::time::Duration::from_secs(8),
+        )
+        .await;
+    }
+    log::log_info(
+        "config",
+        &format!(
+            "runtime settings updated: {}",
+            changes
+                .iter()
+                .map(|(k, v)| format!("{k}={v}"))
+                .collect::<Vec<_>>()
+                .join(" ")
+        ),
+    );
+    for (k, v) in changes {
+        println!("{k}={v}");
+    }
+    0
+}
+
 /// `set-device-map <role> <dev>`.
 async fn cmd_set_device_map(cfg: &AppConfig, role: &str, dev: &str) -> i32 {
     if !matches!(role, "wan" | "modem") || dev.is_empty() {
@@ -873,6 +1061,11 @@ async fn dispatch_async(args: &[String]) -> i32 {
             cmd_get_device_map().await;
             0
         }
+        "get-settings" => {
+            cmd_get_settings(&cfg);
+            0
+        }
+        "set-settings" => cmd_set_settings(&cfg, &args[1..]).await,
         "eth-candidates" => {
             cmd_eth_candidates();
             0
@@ -978,6 +1171,7 @@ async fn dispatch_async(args: &[String]) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::device_names_in;
+    use crate::config::AppConfig;
 
     fn temp_sys_net(tag: &str) -> std::path::PathBuf {
         let dir = std::env::temp_dir().join(format!(
@@ -1011,5 +1205,38 @@ mod tests {
         let devs = device_names_in(&root);
         assert_eq!(devs, vec!["eth0", "eth2", "eth3"]);
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn parse_settings_updates_normalizes_and_rejects_invalid_values() {
+        let cfg = AppConfig::default();
+        let args = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let changed = super::parse_settings_updates(
+            &cfg,
+            &args(&["watch_interval=25", "strict_dual_stack=true"]),
+        )
+        .unwrap();
+        assert_eq!(
+            changed,
+            vec![
+                ("watch_interval", "25".to_string()),
+                ("strict_dual_stack", "1".to_string())
+            ]
+        );
+        assert!(
+            super::parse_settings_updates(&cfg, &args(&["watch_interval=10"]))
+                .unwrap()
+                .is_empty()
+        );
+        assert!(super::parse_settings_updates(&cfg, &args(&["nope=1"])).is_err());
+        assert!(super::parse_settings_updates(&cfg, &args(&["watch_interval=1"])).is_err());
+        assert!(super::parse_settings_updates(&cfg, &args(&["watcher=maybe"])).is_err());
+        assert!(
+            super::parse_settings_updates(&cfg, &args(&["probe_attempts=2", "probe_ok=3"]))
+                .is_err()
+        );
+        assert!(
+            super::parse_settings_updates(&cfg, &args(&["probe_attempts=4", "probe_ok=3"])).is_ok()
+        );
     }
 }

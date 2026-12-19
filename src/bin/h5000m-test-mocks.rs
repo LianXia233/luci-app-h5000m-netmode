@@ -152,6 +152,10 @@ fn uci_set(dir: &std::path::Path, kv: &str) -> Result<(), String> {
         }
     }
     render_doc(&doc, &path);
+    // A batch rewrites the file several times in one process; without this a
+    // same-size write inside one mtime tick reads back the pre-write document
+    // and each later `set` drops the earlier options.
+    h5000m_netmode::config::uci::invalidate_cache();
     Ok(())
 }
 

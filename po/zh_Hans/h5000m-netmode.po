@@ -513,6 +513,210 @@ msgstr "插件已开启，出口监管恢复工作。"
 msgid "插件已关闭，路由策略交还系统，默认路由已恢复。"
 msgstr "插件已关闭，路由策略交还系统，默认路由已恢复。"
 
+msgid "守护与健康探测"
+msgstr "守护与健康探测"
+
+msgid "控制周期性复算与链路健康探测频率。"
+msgstr "控制周期性复算与链路健康探测频率。"
+
+msgid "守护看门狗"
+msgstr "守护看门狗"
+
+msgid "周期性复算路由，自动修复接口漂移与主备状态"
+msgstr "周期性复算路由，自动修复接口漂移与主备状态"
+
+msgid "看门狗复算周期"
+msgstr "看门狗复算周期"
+
+msgid "允许范围 3–3600 秒"
+msgstr "允许范围 3–3600 秒"
+
+msgid "秒"
+msgstr "秒"
+
+msgid "链路健康探测"
+msgstr "链路健康探测"
+
+msgid "按探测结果判断出口是否降级"
+msgstr "按探测结果判断出口是否降级"
+
+msgid "健康探测最小间隔"
+msgstr "健康探测最小间隔"
+
+msgid "0 表示不节流；允许 0–3600 秒"
+msgstr "0 表示不节流；允许 0–3600 秒"
+
+msgid "双栈策略"
+msgstr "双栈策略"
+
+msgid "决定 IPv6 缺失或探测失败时是否阻塞切换。"
+msgstr "决定 IPv6 缺失或探测失败时是否阻塞切换。"
+
+msgid "严格双栈（IPv4/IPv6 必须同路）"
+msgstr "严格双栈（IPv4/IPv6 必须同路）"
+
+msgid "关闭时目标暂缺 IPv6 可按单栈切换并停靠备用 IPv6"
+msgstr "关闭时目标暂缺 IPv6 可按单栈切换并停靠备用 IPv6"
+
+msgid "切换时序"
+msgstr "切换时序"
+
+msgid "等待窗口、总预算与防抖冷却参数。"
+msgstr "等待窗口、总预算与防抖冷却参数。"
+
+msgid "等待 IPv4 就绪上限"
+msgstr "等待 IPv4 就绪上限"
+
+msgid "允许范围 1–300 秒"
+msgstr "允许范围 1–300 秒"
+
+msgid "等待 IPv6 就绪上限"
+msgstr "等待 IPv6 就绪上限"
+
+msgid "单次切换总预算"
+msgstr "单次切换总预算"
+
+msgid "允许范围 5–600 秒"
+msgstr "允许范围 5–600 秒"
+
+msgid "提交后静置窗口"
+msgstr "提交后静置窗口"
+
+msgid "允许范围 0–60 秒"
+msgstr "允许范围 0–60 秒"
+
+msgid "热备快速切换静置窗口"
+msgstr "热备快速切换静置窗口"
+
+msgid "自动切换最小冷却"
+msgstr "自动切换最小冷却"
+
+msgid "允许范围 0–3600 秒"
+msgstr "允许范围 0–3600 秒"
+
+msgid "Hotplug 事件合并窗口"
+msgstr "Hotplug 事件合并窗口"
+
+msgid "连通性判定"
+msgstr "连通性判定"
+
+msgid "单次探测的尝试次数与连续失败阈值。"
+msgstr "单次探测的尝试次数与连续失败阈值。"
+
+msgid "单轮探测总次数"
+msgstr "单轮探测总次数"
+
+msgid "允许范围 1–10 次"
+msgstr "允许范围 1–10 次"
+
+msgid "次"
+msgstr "次"
+
+msgid "判定可达成功次数"
+msgstr "判定可达成功次数"
+
+msgid "不能大于总尝试次数（1–10 次）"
+msgstr "不能大于总尝试次数（1–10 次）"
+
+msgid "连续失败判定降级"
+msgstr "连续失败判定降级"
+
+msgid "允许范围 1–100 轮"
+msgstr "允许范围 1–100 轮"
+
+msgid "轮"
+msgstr "轮"
+
+msgid "读取配置失败（返回码 %d）"
+msgstr "读取配置失败（返回码 %d）"
+
+msgid "后端未返回完整配置：%s"
+msgstr "后端未返回完整配置：%s"
+
+msgid "无法读取当前配置"
+msgstr "无法读取当前配置"
+
+msgid "关闭配置"
+msgstr "关闭配置"
+
+msgid "策略配置"
+msgstr "策略配置"
+
+msgid "正在读取当前配置…"
+msgstr "正在读取当前配置…"
+
+msgid "加载中…"
+msgstr "加载中…"
+
+msgid "调整守护、健康探测与切换参数；保存后写入 UCI。"
+msgstr "调整守护、健康探测与切换参数；保存后写入 UCI。"
+
+msgid "无法读取配置"
+msgstr "无法读取配置"
+
+msgid "请确认后端服务可用后重试"
+msgstr "请确认后端服务可用后重试"
+
+msgid "重试"
+msgstr "重试"
+
+msgid "已同步"
+msgstr "已同步"
+
+msgid "关闭"
+msgstr "关闭"
+
+msgid "保存配置"
+msgstr "保存配置"
+
+msgid "保存中…"
+msgstr "保存中…"
+
+msgid "有未保存的更改"
+msgstr "有未保存的更改"
+
+msgid "已保存"
+msgstr "已保存"
+
+msgid "请输入整数"
+msgstr "请输入整数"
+
+msgid "允许范围 %d–%d"
+msgstr "允许范围 %d–%d"
+
+msgid "不能大于单轮探测总次数"
+msgstr "不能大于单轮探测总次数"
+
+msgid "请先修正标红的配置项。"
+msgstr "请先修正标红的配置项。"
+
+msgid "保存失败（返回码 %d）"
+msgstr "保存失败（返回码 %d）"
+
+msgid "配置已保存并生效。"
+msgstr "配置已保存并生效。"
+
+msgid "保存失败"
+msgstr "保存失败"
+
+msgid "保存配置失败：%s"
+msgstr "保存配置失败：%s"
+
+msgid "继续编辑"
+msgstr "继续编辑"
+
+msgid "放弃更改并关闭"
+msgstr "放弃更改并关闭"
+
+msgid "关闭后本次修改将丢失，是否继续？"
+msgstr "关闭后本次修改将丢失，是否继续？"
+
+msgid "打开策略配置弹窗"
+msgstr "打开策略配置弹窗"
+
+msgid "配置"
+msgstr "配置"
+
 msgid "统一开启或关闭本插件；关闭时停止所有路由监管并恢复默认路由"
 msgstr "统一开启或关闭本插件；关闭时停止所有路由监管并恢复默认路由"
 
@@ -530,9 +734,6 @@ msgstr "切换执行中…"
 
 msgid "策略部署中…"
 msgstr "策略部署中…"
-
-msgid "加载中…"
-msgstr "加载中…"
 
 msgid "保存并应用策略"
 msgstr "保存并应用策略"

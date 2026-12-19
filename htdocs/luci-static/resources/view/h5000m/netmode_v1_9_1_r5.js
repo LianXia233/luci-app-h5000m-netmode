@@ -336,6 +336,80 @@ return view.extend({
 
 			'@media(prefers-color-scheme:dark){.h5net .h5net-pick:hover:not([disabled]),.h5net .h5net-link:hover:not([disabled]){color:#0f172a}}',
 			'[data-theme="dark"] .h5net .h5net-pick:hover:not([disabled]),[data-theme="dark"] .h5net .h5net-link:hover:not([disabled]){color:#0f172a}',
+			/* ================= 响应式配置弹窗（PC 右侧抽屉 / 移动端底部面板） ================= */
+			'.h5net-shell{display:block}',
+			'.h5net.h5net-modal-host{position:fixed;inset:0;z-index:100000;max-width:none;width:auto;margin:0;padding:0;pointer-events:none}',
+			'.h5net .h5net-modal-overlay{position:fixed;inset:0;z-index:100000;display:flex;justify-content:flex-end;align-items:stretch;background:rgba(15,23,42,0.48);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);pointer-events:auto;animation:h5net-modal-fade .18s ease-out}',
+			'.h5net .h5net-modal-panel{position:relative;width:min(460px,100vw);height:100%;max-height:100vh;display:flex;flex-direction:column;background:var(--h5-card-bg);border-left:1px solid var(--h5-card-border);box-shadow:-18px 0 48px -20px rgba(15,23,42,0.45);overflow:hidden;outline:none;animation:h5net-drawer-in .22s ease-out}',
+			'.h5net .h5net-modal-grab{display:none}',
+			'.h5net .h5net-modal-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:20px 20px 14px;border-bottom:1px solid var(--h5-card-border);flex:none}',
+			'.h5net .h5net-modal-title{margin:0;font-size:16px;font-weight:750;color:var(--h5-text-main)}',
+			'.h5net .h5net-modal-sub{margin:4px 0 0;font-size:12px;line-height:1.55;color:var(--h5-text-sub)}',
+			'.h5net .h5net-modal-close{width:34px;height:34px;flex:none;display:grid;place-items:center;border-radius:10px;border:1px solid var(--h5-card-border-strong);background:var(--h5-surface-subtle);color:var(--h5-text-sub);font-size:20px;line-height:1;cursor:pointer;font-family:inherit}',
+			'@media(hover:hover){.h5net .h5net-modal-close:hover:not([disabled]){background:var(--h5-surface-hover);color:var(--h5-text-main)}}',
+			'.h5net .h5net-modal-close:focus-visible{outline:3px solid var(--h5-blue-glow);outline-offset:2px}',
+			'.h5net .h5net-modal-close[disabled]{opacity:.5;cursor:default}',
+			'.h5net .h5net-modal-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:6px 20px 18px}',
+			'.h5net .h5net-cfg-section{padding:14px 0;border-bottom:1px dashed var(--h5-card-border)}',
+			'.h5net .h5net-cfg-section:last-child{border-bottom:0}',
+			'.h5net .h5net-cfg-group-title{margin:0 0 2px;font-size:12.5px;font-weight:750;color:var(--h5-text-main)}',
+			'.h5net .h5net-cfg-group-desc{margin:0 0 8px;font-size:11.5px;line-height:1.5;color:var(--h5-text-muted)}',
+			'.h5net .h5net-cfg-field{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:8px 0}',
+			'.h5net .h5net-cfg-label{font-size:12.5px;font-weight:650;color:var(--h5-text-main);line-height:1.4}',
+			'.h5net .h5net-cfg-hint{margin-top:2px;font-size:11px;line-height:1.45;color:var(--h5-text-muted)}',
+			'.h5net .h5net-cfg-inputwrap{display:inline-flex;align-items:center;gap:6px;flex:none}',
+			'.h5net .h5net-cfg-input{width:88px;min-height:36px;padding:6px 9px;border:1px solid var(--h5-card-border-strong);border-radius:9px;background-color:var(--h5-surface-subtle);color:var(--h5-text-main);font-family:inherit;font-size:13px;font-weight:650;text-align:right;outline:none}',
+			'.h5net .h5net-cfg-input:focus{border-color:var(--h5-blue);box-shadow:0 0 0 3px var(--h5-blue-glow);background-color:var(--h5-card-bg)}',
+			'.h5net .h5net-cfg-input.invalid{border-color:var(--h5-red);box-shadow:0 0 0 3px var(--h5-red-glow)}',
+			'.h5net .h5net-cfg-unit{font-size:11.5px;color:var(--h5-text-muted);min-width:16px}',
+			'.h5net .h5net-cfg-err{display:block;margin-top:3px;font-size:11px;line-height:1.4;color:var(--h5-red)}',
+			'.h5net .h5net-switch{position:relative;display:inline-flex;align-items:center;flex:none;cursor:pointer}',
+			'.h5net .h5net-switch input{position:absolute;opacity:0;width:1px;height:1px}',
+			'.h5net .h5net-switch-track{width:44px;height:25px;border-radius:999px;background:var(--h5-card-border-strong);transition:background .18s;position:relative;display:block}',
+			'.h5net .h5net-switch-track:after{content:"";position:absolute;top:3px;left:3px;width:19px;height:19px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(15,23,42,0.25);transition:transform .18s}',
+			'.h5net .h5net-switch input:checked + .h5net-switch-track{background:var(--h5-blue)}',
+			'.h5net .h5net-switch input:checked + .h5net-switch-track:after{transform:translateX(19px)}',
+			'.h5net .h5net-switch input:focus-visible + .h5net-switch-track{outline:3px solid var(--h5-blue-glow);outline-offset:2px}',
+			'.h5net .h5net-switch input:disabled + .h5net-switch-track{opacity:.55;cursor:default}',
+			'.h5net .h5net-modal-message{margin:10px 0 0;padding:9px 11px;border-radius:10px;font-size:12px;line-height:1.5}',
+			'.h5net .h5net-modal-message.error{background:var(--h5-red-soft);color:var(--h5-red)}',
+			'.h5net .h5net-modal-message.ok{background:var(--h5-green-soft);color:var(--h5-green)}',
+			'.h5net .h5net-modal-message:empty{display:none}',
+			'.h5net .h5net-modal-loading{display:flex;align-items:center;justify-content:center;gap:8px;padding:42px 12px;color:var(--h5-text-sub);font-size:12.5px}',
+			'.h5net .h5net-modal-loading .spin{width:14px;height:14px;border-radius:50%;border:2px solid var(--h5-blue);border-top-color:transparent;animation:h5-ring .8s linear infinite}',
+			'.h5net .h5net-modal-foot{flex:none;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:12px 20px calc(14px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--h5-card-border);background:var(--h5-card-bg)}',
+			'.h5net .h5net-modal-state{font-size:11.5px;font-weight:650;color:var(--h5-green)}',
+			'.h5net .h5net-modal-state.is-dirty{color:var(--h5-amber)}',
+			'.h5net .h5net-modal-actions{display:flex;gap:8px;align-items:center;margin-left:auto}',
+			'.h5net .h5net-modal-actions .cbi-button{min-height:38px;padding:8px 14px;border-radius:10px;font-weight:700;font-size:12.5px}',
+			'.h5net .h5net-modal-actions .h5net-modal-close-foot{background:var(--h5-surface-subtle);border:1px solid var(--h5-card-border-strong);color:var(--h5-text-main)}',
+			'.h5net .h5net-modal-actions .h5net-modal-save{background:#2563eb;border:1px solid #2563eb;color:#fff}',
+			'.h5net .h5net-modal-actions .h5net-modal-save:disabled{opacity:.48;cursor:not-allowed}',
+			'.h5net .h5net-modal-actions .cbi-button:disabled{cursor:not-allowed}',
+			'.h5net .h5net-modal-confirm{position:absolute;inset:0;z-index:5;display:grid;place-items:center;padding:20px;background:rgba(15,23,42,0.42);backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px)}',
+			'.h5net .h5net-modal-confirm-box{width:min(320px,100%);padding:18px;border-radius:16px;background:var(--h5-card-bg);border:1px solid var(--h5-card-border);box-shadow:var(--h5-card-shadow)}',
+			'.h5net .h5net-modal-confirm-title{margin:0 0 6px;font-size:14px;font-weight:750;color:var(--h5-text-main)}',
+			'.h5net .h5net-modal-confirm-text{margin:0 0 14px;font-size:12px;line-height:1.6;color:var(--h5-text-sub)}',
+			'.h5net .h5net-modal-confirm-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}',
+			'.h5net .h5net-modal-confirm-actions .cbi-button{min-height:36px;padding:7px 12px;border-radius:9px;font-size:12px;font-weight:700}',
+			'.h5net .h5net-modal-stay{background:var(--h5-surface-subtle);border:1px solid var(--h5-card-border-strong);color:var(--h5-text-main)}',
+			'.h5net .h5net-modal-discard{background:var(--h5-red-soft);border:1px solid rgba(220,38,38,0.28);color:var(--h5-red)}',
+			'@keyframes h5net-modal-fade{from{opacity:0}to{opacity:1}}',
+			'@keyframes h5net-drawer-in{from{transform:translateX(36px);opacity:0.7}to{transform:translateX(0);opacity:1}}',
+			'@keyframes h5net-sheet-in{from{transform:translateY(40px);opacity:0.7}to{transform:translateY(0);opacity:1}}',
+			'@media(max-width:820px){',
+				'.h5net .h5net-modal-overlay{align-items:flex-end;justify-content:center}',
+				'.h5net .h5net-modal-panel{width:100%;height:auto;max-height:88vh;border-left:0;border-top:1px solid var(--h5-card-border);border-radius:22px 22px 0 0;box-shadow:0 -16px 44px -18px rgba(15,23,42,0.45);animation:h5net-sheet-in .24s ease-out}',
+				'.h5net .h5net-modal-grab{display:block;width:42px;height:4px;border-radius:999px;background:var(--h5-card-border-strong);margin:8px auto 0;flex:none}',
+				'.h5net .h5net-modal-head{padding:12px 16px}',
+				'.h5net .h5net-modal-body{padding:4px 16px 14px}',
+				'.h5net .h5net-modal-foot{padding:10px 16px calc(12px + env(safe-area-inset-bottom,0px))}',
+				'.h5net .h5net-cfg-input{width:96px;min-height:40px;font-size:16px}',
+				'.h5net .h5net-modal-close{width:38px;height:38px}',
+			'}',
+			'.h5net .h5net-buttons .h5net-config-open{background:var(--h5-surface-subtle);border:1px solid var(--h5-card-border-strong);color:var(--h5-text-main);box-shadow:none}',
+			'@media(hover:hover){.h5net .h5net-buttons .h5net-config-open:hover:not([disabled]){background:var(--h5-surface-hover);border-color:var(--h5-blue);color:var(--h5-blue)}}',
+
 			/* ================= 响应式排版 ================= */
 			'@media(max-width:960px){',
 				'.h5net .h5net-hero{grid-template-columns:1fr;gap:16px;padding:18px 18px 16px}',
@@ -1614,6 +1688,515 @@ return view.extend({
 		}, this));
 	},
 
+	// ------------------------------------------------------------------
+	// 策略配置弹窗：PC 右侧抽屉 / 移动端底部面板
+	//
+	// 交互逻辑只有一套，位置由 CSS 媒体查询切换。遮罩层与面板外部不绑定任何
+	// 关闭事件，只有显式关闭按钮会触发关闭流程；有未保存更改时必须经过二次确认，
+	// 保存成功后保留弹窗并更新状态，避免误触导致配置丢失。
+	// ------------------------------------------------------------------
+	configSchema: function() {
+		return [
+			{
+				title: _('守护与健康探测'),
+				desc: _('控制周期性复算与链路健康探测频率。'),
+				fields: [
+					{ key: 'watcher', type: 'bool', label: _('守护看门狗'), hint: _('周期性复算路由，自动修复接口漂移与主备状态') },
+					{ key: 'watch_interval', type: 'int', label: _('看门狗复算周期'), hint: _('允许范围 3–3600 秒'), min: 3, max: 3600, unit: _('秒') },
+					{ key: 'health_check', type: 'bool', label: _('链路健康探测'), hint: _('按探测结果判断出口是否降级') },
+					{ key: 'health_probe_interval', type: 'int', label: _('健康探测最小间隔'), hint: _('0 表示不节流；允许 0–3600 秒'), min: 0, max: 3600, unit: _('秒') }
+				]
+			},
+			{
+				title: _('双栈策略'),
+				desc: _('决定 IPv6 缺失或探测失败时是否阻塞切换。'),
+				fields: [
+					{ key: 'strict_dual_stack', type: 'bool', label: _('严格双栈（IPv4/IPv6 必须同路）'), hint: _('关闭时目标暂缺 IPv6 可按单栈切换并停靠备用 IPv6') }
+				]
+			},
+			{
+				title: _('切换时序'),
+				desc: _('等待窗口、总预算与防抖冷却参数。'),
+				fields: [
+					{ key: 'switch_wait_ipv4', type: 'int', label: _('等待 IPv4 就绪上限'), hint: _('允许范围 1–300 秒'), min: 1, max: 300, unit: _('秒') },
+					{ key: 'switch_wait_ipv6', type: 'int', label: _('等待 IPv6 就绪上限'), hint: _('允许范围 1–300 秒'), min: 1, max: 300, unit: _('秒') },
+					{ key: 'switch_budget', type: 'int', label: _('单次切换总预算'), hint: _('允许范围 5–600 秒'), min: 5, max: 600, unit: _('秒') },
+					{ key: 'switch_settle', type: 'int', label: _('提交后静置窗口'), hint: _('允许范围 0–60 秒'), min: 0, max: 60, unit: _('秒') },
+					{ key: 'switch_settle_warm', type: 'int', label: _('热备快速切换静置窗口'), hint: _('允许范围 0–60 秒'), min: 0, max: 60, unit: _('秒') },
+					{ key: 'switch_cooldown', type: 'int', label: _('自动切换最小冷却'), hint: _('允许范围 0–3600 秒'), min: 0, max: 3600, unit: _('秒') },
+					{ key: 'hotplug_debounce', type: 'int', label: _('Hotplug 事件合并窗口'), hint: _('允许范围 0–60 秒'), min: 0, max: 60, unit: _('秒') }
+				]
+			},
+			{
+				title: _('连通性判定'),
+				desc: _('单次探测的尝试次数与连续失败阈值。'),
+				fields: [
+					{ key: 'probe_attempts', type: 'int', label: _('单轮探测总次数'), hint: _('允许范围 1–10 次'), min: 1, max: 10, unit: _('次') },
+					{ key: 'probe_ok', type: 'int', label: _('判定可达成功次数'), hint: _('不能大于总尝试次数（1–10 次）'), min: 1, max: 10, unit: _('次') },
+					{ key: 'probe_fail_streak', type: 'int', label: _('连续失败判定降级'), hint: _('允许范围 1–100 轮'), min: 1, max: 100, unit: _('轮') }
+				]
+			}
+		];
+	},
+
+	loadConfigSettings: function() {
+		return fs.exec('/usr/sbin/h5000m-netmode', [ 'get-settings' ]).then(L.bind(function(res) {
+			if (res && res.code && res.code !== 0)
+				throw new Error(String((res.stderr || res.stdout || '').trim() || _('读取配置失败（返回码 %d）').format(res.code)));
+			var map = {};
+			((res && res.stdout) || '').split(/\n/).forEach(function(line) {
+				var pos = line.indexOf('=');
+				if (pos > 0)
+					map[line.substring(0, pos).trim()] = line.substring(pos + 1).trim();
+			});
+			var missing = [];
+			this.configSchema().forEach(function(group) {
+				group.fields.forEach(function(f) {
+					if (map[f.key] === undefined)
+						missing.push(f.key);
+				});
+			});
+			if (missing.length)
+				throw new Error(_('后端未返回完整配置：%s').format(missing.join(', ')));
+			return map;
+		}, this));
+	},
+
+	openConfig: function(ev) {
+		if (ev && ev.stopPropagation) ev.stopPropagation();
+		if (this.configOpen) return;
+		this.configOpen = true;
+		this.configLoading = true;
+		this.configLoaded = null;
+		this.configDraft = null;
+		this.configDirty = false;
+		this.configSaved = false;
+		this.configSaving = false;
+		this.configError = '';
+		this.configMessage = '';
+		this.configFields = {};
+		this.configToken = (this.configToken || 0) + 1;
+		var token = this.configToken;
+		var host = E('div', { 'class': 'h5net h5net-modal-host', id: 'h5net-config-host' });
+		var mount = document.getElementById('h5net-shell') || document.body;
+		mount.appendChild(host);
+		this.configHost = host;
+		this.paintConfigLoading();
+		this.loadConfigSettings().then(L.bind(function(settings) {
+			if (token !== this.configToken || !this.configHost) return;
+			this.configLoading = false;
+			this.configLoaded = settings;
+			this.configDraft = this.copyConfig(settings);
+			this.configError = '';
+			this.paintConfigModal();
+		}, this), L.bind(function(err) {
+			if (token !== this.configToken || !this.configHost) return;
+			this.configLoading = false;
+			this.configError = (err && err.message) ? err.message : _('无法读取当前配置');
+			this.paintConfigModal();
+		}, this));
+	},
+
+	copyConfig: function(src) {
+		var out = {};
+		if (!src) return out;
+		Object.keys(src).forEach(function(k) { out[k] = String(src[k]); });
+		return out;
+	},
+
+	retryConfigLoad: function(ev) {
+		if (ev && ev.stopPropagation) ev.stopPropagation();
+		if (this.configLoading || this.configSaving) return;
+		this.configToken = (this.configToken || 0) + 1;
+		var token = this.configToken;
+		this.configLoading = true;
+		this.configError = '';
+		this.configMessage = '';
+		this.paintConfigLoading();
+		this.loadConfigSettings().then(L.bind(function(settings) {
+			if (token !== this.configToken || !this.configHost) return;
+			this.configLoading = false;
+			this.configLoaded = settings;
+			this.configDraft = this.copyConfig(settings);
+			this.configError = '';
+			this.paintConfigModal();
+		}, this), L.bind(function(err) {
+			if (token !== this.configToken || !this.configHost) return;
+			this.configLoading = false;
+			this.configError = (err && err.message) ? err.message : _('无法读取当前配置');
+			this.paintConfigModal();
+		}, this));
+	},
+
+	paintConfigLoading: function() {
+		if (!this.configHost) return;
+		this.configHost.innerHTML = '';
+		var close = E('button', {
+			'class': 'h5net-modal-close', 'type': 'button', id: 'h5net-cfg-x',
+			'aria-label': _('关闭配置'), 'title': _('关闭配置'),
+			'click': L.bind(this.requestCloseConfig, this)
+		}, '×');
+		var panel = E('div', {
+			'class': 'h5net-modal-panel', 'role': 'dialog', 'aria-modal': 'true',
+			'aria-labelledby': 'h5net-cfg-title', 'tabindex': '-1',
+			'click': function(ev) { ev.stopPropagation(); }
+		}, [
+			E('div', { 'class': 'h5net-modal-grab', 'aria-hidden': 'true' }),
+			E('header', { 'class': 'h5net-modal-head' }, [
+				E('div', {}, [
+					E('h2', { 'class': 'h5net-modal-title', id: 'h5net-cfg-title' }, _('策略配置')),
+					E('p', { 'class': 'h5net-modal-sub' }, _('正在读取当前配置…'))
+				]),
+				close
+			]),
+			E('div', { 'class': 'h5net-modal-body' }, [
+				E('div', { 'class': 'h5net-modal-loading' }, [
+					E('span', { 'class': 'spin' }), _('加载中…')
+				])
+			])
+		]);
+		var overlay = E('div', {
+			'class': 'h5net-modal-overlay',
+			// 遮罩层点击不关闭：明确阻止事件冒泡，避免误触丢失尚未保存的修改。
+			'click': function(ev) { ev.stopPropagation(); }
+		}, [ panel ]);
+		this.configHost.appendChild(overlay);
+		try { panel.focus(); } catch (e) {}
+	},
+
+	paintConfigModal: function() {
+		if (!this.configHost) return;
+		this.configHost.innerHTML = '';
+		this.configFields = {};
+		var self = this;
+		var close = E('button', {
+			'class': 'h5net-modal-close', 'type': 'button', id: 'h5net-cfg-x',
+			'aria-label': _('关闭配置'), 'title': _('关闭配置'),
+			'click': L.bind(this.requestCloseConfig, this)
+		}, '×');
+		var head = E('header', { 'class': 'h5net-modal-head' }, [
+			E('div', {}, [
+				E('h2', { 'class': 'h5net-modal-title', id: 'h5net-cfg-title' }, _('策略配置')),
+				E('p', { 'class': 'h5net-modal-sub' }, _('调整守护、健康探测与切换参数；保存后写入 UCI。'))
+			]),
+			close
+		]);
+		var bodyChildren = [];
+		if (this.configError && !this.configLoaded) {
+			bodyChildren.push(E('div', { 'class': 'h5net-modal-message error' }, this.configError));
+			bodyChildren.push(E('div', { 'class': 'h5net-cfg-field' }, [
+				E('div', {}, [
+					E('div', { 'class': 'h5net-cfg-label' }, _('无法读取配置')),
+					E('div', { 'class': 'h5net-cfg-hint' }, _('请确认后端服务可用后重试'))
+				]),
+				E('button', {
+					'class': 'cbi-button h5net-modal-stay', 'type': 'button',
+					'click': L.bind(this.retryConfigLoad, this)
+				}, _('重试'))
+			]));
+		} else if (this.configDraft) {
+			bodyChildren.push(E('div', { 'class': 'h5net-modal-message', id: 'h5net-cfg-msg' }, this.configMessage || ''));
+			this.configSchema().forEach(function(group) {
+				bodyChildren.push(E('section', { 'class': 'h5net-cfg-section' }, [
+					E('h3', { 'class': 'h5net-cfg-group-title' }, group.title),
+					E('p', { 'class': 'h5net-cfg-group-desc' }, group.desc)
+				].concat(group.fields.map(function(field) {
+					return self.configFieldNode(field);
+				}))));
+			});
+		}
+		var body = E('div', { 'class': 'h5net-modal-body' }, bodyChildren);
+		var footer = null;
+		if (this.configDraft) {
+			footer = E('footer', { 'class': 'h5net-modal-foot' }, [
+				E('span', { 'class': 'h5net-modal-state', id: 'h5net-cfg-state' }, _('已同步')),
+				E('div', { 'class': 'h5net-modal-actions' }, [
+					E('button', {
+						'class': 'cbi-button h5net-modal-close-foot', 'type': 'button', id: 'h5net-cfg-close',
+						'click': L.bind(this.requestCloseConfig, this)
+					}, _('关闭')),
+					E('button', {
+						'class': 'cbi-button h5net-modal-save', 'type': 'button', id: 'h5net-cfg-save',
+						'click': L.bind(this.saveConfig, this)
+					}, _('保存配置'))
+				])
+			]);
+		}
+		var panelChildren = [
+			E('div', { 'class': 'h5net-modal-grab', 'aria-hidden': 'true' }),
+			head,
+			body
+		];
+		if (footer) panelChildren.push(footer);
+		var panel = E('div', {
+			'class': 'h5net-modal-panel', 'role': 'dialog', 'aria-modal': 'true',
+			'aria-labelledby': 'h5net-cfg-title', 'tabindex': '-1',
+			'click': function(ev) { ev.stopPropagation(); }
+		}, panelChildren);
+		var overlay = E('div', {
+			'class': 'h5net-modal-overlay',
+			'click': function(ev) { ev.stopPropagation(); }
+		}, [ panel ]);
+		this.configHost.appendChild(overlay);
+		this.syncConfigControls();
+		try { panel.focus(); } catch (e) {}
+	},
+
+	configFieldNode: function(field) {
+		var self = this;
+		var draft = this.configDraft || {};
+		var val = draft[field.key] === undefined ? '' : String(draft[field.key]);
+		var err = E('span', { 'class': 'h5net-cfg-err', id: 'h5net-cfg-err-' + field.key }, '');
+		var labelBlock = E('div', {}, [
+			E('div', { 'class': 'h5net-cfg-label' }, field.label),
+			field.hint ? E('div', { 'class': 'h5net-cfg-hint' }, field.hint) : null,
+			field.type === 'int' ? err : null
+		]);
+		var control;
+		if (field.type === 'bool') {
+			var checkbox = E('input', {
+				'type': 'checkbox',
+				'checked': val === '1' ? 'checked' : null,
+				'change': L.bind(this.onConfigInput, this, field.key, 'bool')
+			});
+			control = E('label', { 'class': 'h5net-switch' }, [
+				checkbox, E('span', { 'class': 'h5net-switch-track' })
+			]);
+			this.configFields[field.key] = { input: checkbox, err: null };
+		} else {
+			var input = E('input', {
+				'type': 'text', 'inputmode': 'numeric', 'pattern': '[0-9]*', 'autocomplete': 'off',
+				'class': 'h5net-cfg-input', id: 'h5net-cfg-' + field.key, 'value': val,
+				'input': L.bind(this.onConfigInput, this, field.key, 'int')
+			});
+			control = E('span', { 'class': 'h5net-cfg-inputwrap' }, [
+				input,
+				field.unit ? E('span', { 'class': 'h5net-cfg-unit' }, field.unit) : null
+			]);
+			this.configFields[field.key] = { input: input, err: err };
+		}
+		return E('div', { 'class': 'h5net-cfg-field' }, [ labelBlock, control ]);
+	},
+
+	onConfigInput: function(key, kind, ev) {
+		if (!this.configDraft || !ev) return;
+		if (this.configSaving) return;
+		this.configDraft[key] = kind === 'bool' ? (ev.target.checked ? '1' : '0') : ev.target.value;
+		this.configSaved = false;
+		this.configMessage = '';
+		var msg = document.getElementById('h5net-cfg-msg');
+		if (msg) { msg.textContent = ''; msg.className = 'h5net-modal-message'; }
+		var f = (this.configFields || {})[key];
+		if (f) {
+			if (f.err) f.err.textContent = '';
+			if (f.input && f.input.classList) f.input.classList.remove('invalid');
+		}
+		this.syncConfigControls();
+	},
+
+	configDirtyNow: function() {
+		if (!this.configLoaded || !this.configDraft) return false;
+		var dirty = false;
+		this.configSchema().forEach(function(group) {
+			group.fields.forEach(function(f) {
+				var a = this.configLoaded[f.key] === undefined ? '' : String(this.configLoaded[f.key]);
+				var b = this.configDraft[f.key] === undefined ? '' : String(this.configDraft[f.key]);
+				if (a !== b) dirty = true;
+			}, this);
+		}, this);
+		return dirty;
+	},
+
+	syncConfigControls: function() {
+		this.configDirty = this.configDirtyNow();
+		var stateEl = document.getElementById('h5net-cfg-state');
+		if (stateEl) {
+			stateEl.textContent = this.configSaving ? _('保存中…')
+				: (this.configDirty ? _('有未保存的更改')
+					: (this.configSaved ? _('已保存') : _('已同步')));
+			stateEl.className = 'h5net-modal-state' + (this.configDirty ? ' is-dirty' : '');
+		}
+		var save = document.getElementById('h5net-cfg-save');
+		if (save) {
+			save.disabled = this.configSaving || !this.configDirty;
+			save.textContent = this.configSaving ? _('保存中…')
+				: ((this.configSaved && !this.configDirty) ? _('已保存') : _('保存配置'));
+		}
+		var x = document.getElementById('h5net-cfg-x');
+		var cf = document.getElementById('h5net-cfg-close');
+		if (x) x.disabled = this.configSaving;
+		if (cf) cf.disabled = this.configSaving;
+		var inputs = this.configFields || {};
+		var saving = this.configSaving;
+		Object.keys(inputs).forEach(function(k) {
+			var input = inputs[k].input;
+			if (input) input.disabled = saving;
+		});
+	},
+
+	validateConfigForm: function() {
+		var errors = {};
+		var normalized = {};
+		var vals = {};
+		var draft = this.configDraft || {};
+		this.configSchema().forEach(function(group) {
+			group.fields.forEach(function(f) {
+				var raw = draft[f.key] === undefined ? '' : String(draft[f.key]).trim();
+				if (f.type === 'bool') {
+					vals[f.key] = raw === '1' ? '1' : '0';
+					normalized[f.key] = vals[f.key];
+					return;
+				}
+				if (!/^\d+$/.test(raw)) {
+					errors[f.key] = _('请输入整数');
+					return;
+				}
+				var n = parseInt(raw, 10);
+				if (n < f.min || n > f.max) {
+					errors[f.key] = _('允许范围 %d–%d').format(f.min, f.max);
+					return;
+				}
+				vals[f.key] = String(n);
+				normalized[f.key] = String(n);
+			});
+		});
+		if (vals.probe_attempts !== undefined && vals.probe_ok !== undefined &&
+			parseInt(vals.probe_ok, 10) > parseInt(vals.probe_attempts, 10)) {
+			errors.probe_ok = _('不能大于单轮探测总次数');
+		}
+		return { errors: errors, normalized: normalized };
+	},
+
+	showConfigErrors: function(errors) {
+		var fields = this.configFields || {};
+		Object.keys(fields).forEach(function(k) {
+			var f = fields[k];
+			var msg = errors[k] || '';
+			if (f.err) f.err.textContent = msg;
+			if (f.input && f.input.classList) f.input.classList.toggle('invalid', !!msg);
+		});
+		var first = null;
+		Object.keys(errors).some(function(k) {
+			if (fields[k] && fields[k].input) { first = fields[k].input; return true; }
+			return false;
+		});
+		if (first && first.focus) { try { first.focus(); } catch (e) {} }
+	},
+
+	saveConfig: function(ev) {
+		if (ev && ev.stopPropagation) ev.stopPropagation();
+		if (this.configSaving || !this.configDraft || !this.configLoaded) return;
+		var result = this.validateConfigForm();
+		if (Object.keys(result.errors).length) {
+			this.showConfigErrors(result.errors);
+			var msg = document.getElementById('h5net-cfg-msg');
+			if (msg) { msg.textContent = _('请先修正标红的配置项。'); msg.className = 'h5net-modal-message error'; }
+			return;
+		}
+		this.showConfigErrors({});
+		this.configSaving = true;
+		this.configSaved = false;
+		this.configMessage = '';
+		this.syncConfigControls();
+		var pairs = [];
+		this.configSchema().forEach(function(group) {
+			group.fields.forEach(function(f) { pairs.push(f.key + '=' + result.normalized[f.key]); });
+		});
+		var token = this.configToken;
+		fs.exec('/usr/sbin/h5000m-netmode', [ 'set-settings' ].concat(pairs)).then(L.bind(function(res) {
+			if (token !== this.configToken || !this.configHost) return;
+			if (res && res.code && res.code !== 0)
+				throw new Error(String((res.stderr || res.stdout || '').trim() || _('保存失败（返回码 %d）').format(res.code)));
+			this.configSaving = false;
+			this.configDraft = this.copyConfig(result.normalized);
+			this.configLoaded = this.copyConfig(result.normalized);
+			this.configSaved = true;
+			this.configMessage = _('配置已保存并生效。');
+			var fields = this.configFields || {};
+			Object.keys(fields).forEach(function(k) {
+				if (fields[k].input && fields[k].input.type !== 'checkbox')
+					fields[k].input.value = result.normalized[k];
+			});
+			var msg = document.getElementById('h5net-cfg-msg');
+			if (msg) { msg.textContent = this.configMessage; msg.className = 'h5net-modal-message ok'; }
+			this.syncConfigControls();
+			this.refreshStatus();
+		}, this)).catch(L.bind(function(err) {
+			if (token !== this.configToken || !this.configHost) return;
+			this.configSaving = false;
+			var text = (err && err.message) ? err.message : _('保存失败');
+			var msg = document.getElementById('h5net-cfg-msg');
+			if (msg) { msg.textContent = text; msg.className = 'h5net-modal-message error'; }
+			this.syncConfigControls();
+			ui.addNotification(null, E('p', _('保存配置失败：%s').format(text)), 'danger');
+		}, this));
+	},
+
+	requestCloseConfig: function(ev) {
+		if (ev && ev.stopPropagation) ev.stopPropagation();
+		if (this.configSaving) return;
+		if (this.configDirtyNow()) {
+			this.showConfigConfirm();
+			return;
+		}
+		this.closeConfig();
+	},
+
+	showConfigConfirm: function() {
+		if (!this.configHost || document.getElementById('h5net-cfg-confirm')) return;
+		var panel = this.configHost.querySelector('.h5net-modal-panel');
+		if (!panel) return;
+		var stay = E('button', {
+			'class': 'cbi-button h5net-modal-stay', 'type': 'button', id: 'h5net-cfg-stay',
+			'click': L.bind(this.hideConfigConfirm, this)
+		}, _('继续编辑'));
+		var discard = E('button', {
+			'class': 'cbi-button h5net-modal-discard', 'type': 'button', id: 'h5net-cfg-discard',
+			'click': L.bind(function(ev) {
+				if (ev && ev.stopPropagation) ev.stopPropagation();
+				this.hideConfigConfirm();
+				this.closeConfig();
+			}, this)
+		}, _('放弃更改并关闭'));
+		var confirm = E('div', {
+			'class': 'h5net-modal-confirm', id: 'h5net-cfg-confirm',
+			'click': function(ev) { ev.stopPropagation(); }
+		}, [
+			E('div', {
+				'class': 'h5net-modal-confirm-box', role: 'alertdialog', 'aria-modal': 'true',
+				'aria-labelledby': 'h5net-cfg-confirm-title',
+				'click': function(ev) { ev.stopPropagation(); }
+			}, [
+				E('h3', { 'class': 'h5net-modal-confirm-title', id: 'h5net-cfg-confirm-title' }, _('有未保存的更改')),
+				E('p', { 'class': 'h5net-modal-confirm-text' }, _('关闭后本次修改将丢失，是否继续？')),
+				E('div', { 'class': 'h5net-modal-confirm-actions' }, [ stay, discard ])
+			])
+		]);
+		panel.appendChild(confirm);
+		try { stay.focus(); } catch (e) {}
+	},
+
+	hideConfigConfirm: function(ev) {
+		if (ev && ev.stopPropagation) ev.stopPropagation();
+		var el = document.getElementById('h5net-cfg-confirm');
+		if (el && el.parentNode) el.parentNode.removeChild(el);
+		var x = document.getElementById('h5net-cfg-x');
+		if (x && x.focus) { try { x.focus(); } catch (e) {} }
+	},
+
+	closeConfig: function() {
+		this.configToken = (this.configToken || 0) + 1;
+		if (this.configHost && this.configHost.parentNode)
+			this.configHost.parentNode.removeChild(this.configHost);
+		this.configHost = null;
+		this.configOpen = false;
+		this.configSaving = false;
+		this.configDirty = false;
+		this.configFields = {};
+		var btn = document.getElementById('h5net-config-open');
+		if (btn && btn.focus) { try { btn.focus(); } catch (e) {} }
+	},
+
 	statusPanel: function(data) {
 		data.mode = data.mode || 'wan_first';
 		data.active4 = data.active4 || 'none';
@@ -1634,6 +2217,13 @@ return view.extend({
 		var loading = this.guardReady();
 		var enabled = data.enabled === '1';
 		var buttons = [];
+		buttons.push(E('button', {
+			'class': 'cbi-button h5net-config-open',
+			'type': 'button',
+			'id': 'h5net-config-open',
+			'title': _('打开策略配置弹窗'),
+			'click': L.bind(this.openConfig, this)
+		}, _('配置')));
 		// 总开关始终可用（disabled 时它正是重新开启的入口），用醒目配色区分状态。
 		buttons.push(E('button', {
 			'class': 'cbi-button h5net-toggle ' + (enabled ? 'h5net-switch-on' : 'h5net-switch-off'),
@@ -1820,6 +2410,17 @@ return view.extend({
 		this.pendingDeviceMap = { wan: dm.wan || '', modem: dm.modem || '' };
 
 		this.switchDismissed = null;
+		this.configOpen = false;
+		this.configHost = null;
+		this.configLoading = false;
+		this.configLoaded = null;
+		this.configDraft = null;
+		this.configDirty = false;
+		this.configSaving = false;
+		this.configSaved = false;
+		this.configError = '';
+		this.configMessage = '';
+		this.configFields = {};
 		this.renderedKey = this.renderKey(this.liveData);
 
 		this.pollHandle = poll.add(L.bind(this.scheduledRefresh, this), this.pollInterval);
@@ -1832,6 +2433,10 @@ return view.extend({
 
 		// 第一次进页面时数据还没回来：先给骨架屏，等 refreshStatus() 拿到数据后
 		// 由 repaint() 整块换成正式面板。后续轮询不会再走这个分支。
-		return this.statusReady ? this.statusPanel(this.liveData) : this.loadingPanel();
+		// 外层 shell 保持稳定：轮询重绘只替换 #h5net-status，打开的配置弹窗
+		// 作为 shell 的兄弟节点不会被整块替换掉，草稿不会因后台刷新丢失。
+		return E('div', { 'class': 'h5net-shell', id: 'h5net-shell' }, [
+			this.statusReady ? this.statusPanel(this.liveData) : this.loadingPanel()
+		]);
 	}
 });
