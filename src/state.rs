@@ -210,9 +210,61 @@ pub fn acquire_lock(wait_s: u32) -> bool {
     }
 }
 
-/// `release_lock`: best effort.
+/// Async twin of `acquire_lock` for the Tokio runtime: waits without parking
+/// a thread and polls every 100 ms so a released lock is picked up promptly
+/// (the old 1 s granularity added up to a second of latency to every queued
+/// switch/hotplug writer). The total wait stays bounded by `wait_s` seconds.
+pub async fn acquire_lock_async(wait_s: u32) -> bool {
+    let dir = lock_dir();
+    let mine = std::process::id().to_string();
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(wait_s as u64);
+    let mut stale_rounds: u32 = 0;
+    let mut claims: u32 = 0;
+    loop {
+        match fs::create_dir(&dir) {
+            Ok(()) => {
+                let _ = fs::write(dir.join("pid"), format!("{mine}\n"));
+                let still_mine = fs::read_to_string(dir.join("pid"))
+                    .map(|t| t.trim() == mine)
+                    .unwrap_or(false);
+                if still_mine {
+                    return true;
+                }
+                if claims >= 8 {
+                    return false;
+                }
+                claims += 1;
+                continue;
+            }
+            Err(_) => {
+                if !lock_owner_alive(&dir) && stale_rounds < 3 {
+                    stale_rounds += 1;
+                    let _ = fs::remove_dir_all(&dir);
+                    continue;
+                }
+                let now = tokio::time::Instant::now();
+                if wait_s == 0 || now >= deadline {
+                    return false;
+                }
+                let remaining = deadline.saturating_duration_since(now);
+                tokio::time::sleep(remaining.min(std::time::Duration::from_millis(100))).await;
+            }
+        }
+    }
+}
+
+/// `release_lock`: best effort, and only when the directory still names this
+/// process. Blindly removing the directory would drop a lock another writer
+/// legitimately acquired after reaping our stale entry.
 pub fn release_lock() {
-    let _ = fs::remove_dir_all(lock_dir());
+    let dir = lock_dir();
+    let mine = std::process::id().to_string();
+    let owner = fs::read_to_string(dir.join("pid"))
+        .map(|t| t.trim().to_string())
+        .unwrap_or_default();
+    if owner == mine {
+        let _ = fs::remove_dir_all(&dir);
+    }
 }
 
 /// `/proc/<pid>` liveness (the `kill -0` / `[ -d /proc/$pid ]` oracle).

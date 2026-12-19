@@ -39,14 +39,16 @@ pub fn budget_left() -> bool {
 }
 
 /// `bounded_sleep <seconds>`: sleep in one-second steps, never longer than the
-/// remaining budget. Returns false when the budget was already gone.
-pub fn bounded_sleep(seconds: u32) -> bool {
+/// remaining budget. Returns false when the budget was already gone. Async so
+/// a switch wait does not park the runtime thread (hotplug/reconcile workers
+/// can keep making progress on timers and signals while a wait is pending).
+pub async fn bounded_sleep(seconds: u32) -> bool {
     let left_s = budget_left_cs() / 100;
     if left_s == 0 {
         return false;
     }
     let want = seconds.min(left_s as u32);
-    std::thread::sleep(std::time::Duration::from_secs(want as u64));
+    tokio::time::sleep(std::time::Duration::from_secs(want as u64)).await;
     true
 }
 

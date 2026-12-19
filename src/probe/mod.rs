@@ -3,14 +3,34 @@
 //! `probe_group_family` keeps the exact semantics of the shell version: needs
 //! `probe_ok` successes out of `probe_attempts` tries (early exit on success),
 //! bounded by the switch budget. Each attempt fans out over (targets x devices)
-//! in parallel, so a round costs one probe timeout instead of a serial sum.
+//! as Tokio tasks over non-blocking sockets, so a round costs one probe timeout
+//! instead of a serial sum and no OS thread is spawned per target.
 
 pub mod icmp;
 pub mod tcp;
 
+use std::os::fd::{AsRawFd, RawFd};
+
 use crate::network::sysfs;
 use crate::switch::budget;
 use crate::types::{Family, Group, Verdict};
+
+/// A raw socket fd owned by a Tokio `AsyncFd`; closed when the future drops.
+pub(crate) struct OwnedFd(pub RawFd);
+
+impl AsRawFd for OwnedFd {
+    fn as_raw_fd(&self) -> RawFd {
+        self.0
+    }
+}
+
+impl Drop for OwnedFd {
+    fn drop(&mut self) {
+        if self.0 >= 0 {
+            unsafe { libc::close(self.0) };
+        }
+    }
+}
 
 /// `probe_targets <family>`: configured targets (option or list), falling back
 /// to the domestic defaults from AppConfig.
@@ -28,7 +48,7 @@ pub fn probe_targets(
 /// Multi-attempt reachability verdict for one group + family. Echoes
 /// `Verdict::Up/Down`.
 #[allow(clippy::too_many_arguments)]
-pub fn probe_group_family(
+pub async fn probe_group_family(
     family: Family,
     group: Group,
     devs: &[String],
@@ -44,7 +64,7 @@ pub fn probe_group_family(
     let targets = probe_targets(family, targets4, targets6);
     let mut ok: u32 = 0;
     for i in 0..attempts {
-        if icmp::ping_targets_once(family, devs, timeout, &targets) {
+        if icmp::ping_targets_once(family, devs, timeout, &targets).await {
             ok += 1;
             if ok >= need {
                 return Verdict::Up;
@@ -75,20 +95,31 @@ pub fn probe_group_family(
 }
 
 /// Optional TCP layer for the health score (`tcp_check` opt-in). Never used by
-/// the auto-switch decision; the first reachable target answers.
-pub fn tcp_score(devs: &[String], targets: &[String], timeout_ms: u64) -> bool {
+/// the auto-switch decision; the first reachable target answers. Every
+/// (device, target) pair is probed concurrently.
+pub async fn tcp_score(devs: &[String], targets: &[String], timeout_ms: u64) -> bool {
     if devs.is_empty() || targets.is_empty() {
         return false;
     }
     let timeout = std::time::Duration::from_millis(timeout_ms);
+    let mut set = tokio::task::JoinSet::new();
     for dev in devs {
         if !sysfs::netdev_exists(dev) {
             continue;
         }
         for t in targets {
-            if tcp::tcp_probe(dev, t, timeout).unwrap_or(false) {
-                return true;
-            }
+            let dev = dev.clone();
+            let t = t.clone();
+            set.spawn(async move { tcp::tcp_probe(&dev, &t, timeout).await.unwrap_or(false) });
+        }
+    }
+    if set.is_empty() {
+        return false;
+    }
+    while let Some(res) = set.join_next().await {
+        if res.unwrap_or(false) {
+            set.abort_all();
+            return true;
         }
     }
     false
@@ -96,9 +127,9 @@ pub fn tcp_score(devs: &[String], targets: &[String], timeout_ms: u64) -> bool {
 
 /// `dns_probe`: query the local resolver (127.0.0.1:53) for one A record.
 /// Mirrors the shell's `probe_dns`: reported, never a switch gate.
-pub fn dns_probe(name: &str) -> Verdict {
+pub async fn dns_probe(name: &str) -> Verdict {
     let name = if name.is_empty() { "openwrt.org" } else { name };
-    match dns_query_a(name) {
+    match dns_query_a(name).await {
         Ok(true) => Verdict::Up,
         Ok(false) => Verdict::Down,
         Err(_) => Verdict::Unknown,
@@ -106,12 +137,13 @@ pub fn dns_probe(name: &str) -> Verdict {
 }
 
 /// Minimal UDP DNS A query against 127.0.0.1:53 with a 3s bound.
-fn dns_query_a(name: &str) -> Result<bool, String> {
-    use std::net::UdpSocket;
-    let sock = UdpSocket::bind("127.0.0.1:0").map_err(|e| e.to_string())?;
-    sock.set_read_timeout(Some(std::time::Duration::from_secs(3)))
+async fn dns_query_a(name: &str) -> Result<bool, String> {
+    let sock = tokio::net::UdpSocket::bind("127.0.0.1:0")
+        .await
         .map_err(|e| e.to_string())?;
-    sock.connect("127.0.0.1:53").map_err(|e| e.to_string())?;
+    sock.connect("127.0.0.1:53")
+        .await
+        .map_err(|e| e.to_string())?;
 
     let mut tx = Vec::new();
     tx.extend_from_slice(&0x1234u16.to_be_bytes()); // id
@@ -127,10 +159,15 @@ fn dns_query_a(name: &str) -> Result<bool, String> {
     tx.push(0);
     tx.extend_from_slice(&1u16.to_be_bytes()); // A
     tx.extend_from_slice(&1u16.to_be_bytes()); // IN
-    sock.send(&tx).map_err(|e| e.to_string())?;
+    sock.send(&tx).await.map_err(|e| e.to_string())?;
 
     let mut rx = [0u8; 1024];
-    let n = sock.recv(&mut rx).map_err(|e| e.to_string())?;
+    let n = match tokio::time::timeout(std::time::Duration::from_secs(3), sock.recv(&mut rx)).await
+    {
+        Ok(Ok(n)) => n,
+        Ok(Err(e)) => return Err(e.to_string()),
+        Err(_) => return Err("dns timeout".into()),
+    };
     if n < 12 {
         return Err("short dns reply".into());
     }

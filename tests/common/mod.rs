@@ -356,9 +356,15 @@ impl Scenario {
     /// One read-only status render under this scenario's environment.
     pub fn status(&self) -> String {
         self.apply_env();
-        let cfg = h5000m_netmode::config::AppConfig::load();
-        let snap = h5000m_netmode::network::read_live_state();
-        h5000m_netmode::status::render_status(&cfg, &snap)
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("tokio runtime");
+        rt.block_on(async {
+            let cfg = h5000m_netmode::config::AppConfig::load();
+            let snap = h5000m_netmode::network::read_live_state().await;
+            h5000m_netmode::status::render_status(&cfg, &snap).await
+        })
     }
 
     pub fn status_field(&self, out: &str, key: &str) -> String {

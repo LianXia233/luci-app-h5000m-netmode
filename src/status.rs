@@ -39,11 +39,14 @@ fn health_check_enabled(cfg: &AppConfig) -> bool {
     cfg.health_check
 }
 
-fn wireless_state() -> (u32, u32, String, u32) {
+/// Wi-Fi summary: `(radios_total, radios_up, ssid, clients)`.
+/// `ubus network.wireless status` is followed by one `iwinfo assoclist` per
+/// wlan interface in parallel (previously they were forked one by one).
+pub async fn wireless_state() -> (u32, u32, String, u32) {
     let mut up = 0u32;
     let mut ssid = String::new();
     let mut clients = 0u32;
-    let Some(json) = command::ubus_wireless_status() else {
+    let Some(json) = command::ubus_wireless_status().await else {
         return (0, 0, String::new(), 0);
     };
     // Count `"up":true` occurrences per radio; ssid from interfaces[].config.ssid.
@@ -70,8 +73,12 @@ fn wireless_state() -> (u32, u32, String, u32) {
             ifnames.push(line.to_string());
         }
     }
+    let mut set = tokio::task::JoinSet::new();
     for dev in ifnames {
-        if let Some(out) = command::ubus_iwinfo_assoclist(&dev) {
+        set.spawn(async move { command::ubus_iwinfo_assoclist(&dev).await });
+    }
+    while let Some(res) = set.join_next().await {
+        if let Ok(Some(out)) = res {
             clients += out.lines().count() as u32;
         }
     }
@@ -79,14 +86,25 @@ fn wireless_state() -> (u32, u32, String, u32) {
 }
 
 /// Emit the full status snapshot on stdout.
-pub fn print_status(cfg: &AppConfig, snap: &LiveSnapshot) {
-    print!("{}", render_status(cfg, snap));
+pub async fn print_status(cfg: &AppConfig, snap: &LiveSnapshot) {
+    print!("{}", render_status(cfg, snap).await);
 }
 
 /// The full status snapshot as one `key=value` block. Split out of
 /// `print_status` so the deterministic test suite can assert on the exact
 /// fields without capturing process stdout.
-pub fn render_status(cfg: &AppConfig, snap: &LiveSnapshot) -> String {
+pub async fn render_status(cfg: &AppConfig, snap: &LiveSnapshot) -> String {
+    let wifi = wireless_state().await;
+    render_status_with_wifi(cfg, snap, wifi)
+}
+
+/// Synchronous renderer for an already-collected Wi-Fi summary (lets the RPC
+/// path overlap the snapshot and wireless ubus queries in one `join!`).
+pub fn render_status_with_wifi(
+    cfg: &AppConfig,
+    snap: &LiveSnapshot,
+    wifi: (u32, u32, String, u32),
+) -> String {
     let primary = cfg.mode.primary_group();
     let backup = primary.other();
     let active = network::slot_owner(snap);
@@ -533,7 +551,7 @@ pub fn render_status(cfg: &AppConfig, snap: &LiveSnapshot) -> String {
         state::state_get("last_align_target"),
     );
 
-    let (wifi_total, wifi_up, wifi_ssid, wifi_clients) = wireless_state();
+    let (wifi_total, wifi_up, wifi_ssid, wifi_clients) = wifi;
     line(&mut out, "wifi_total", wifi_total);
     line(&mut out, "wifi_up", wifi_up);
     line(&mut out, "wifi_ssid", wifi_ssid);
@@ -655,7 +673,7 @@ fn dns_servers_of(snap: &LiveSnapshot, group: &str) -> String {
         if sec.is_empty() {
             continue;
         }
-        if let Some(json) = command::ubus_section_status(sec) {
+        if let Some(Some(json)) = command::ubus_section_status_cached(sec) {
             for val in json_values(&json, "dns-server") {
                 if !out.contains(&val) {
                     out.push(val);

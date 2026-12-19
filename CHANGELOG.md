@@ -2,6 +2,46 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [v1.9.1-r2] — 2026-12-19
+
+后端异步化改造（Tokio current-thread 运行时）并修复健康状态被定向刷新覆盖导致的两个现场问题。
+
+### 变更
+
+- **Tokio 异步运行时**：引入 `tokio`（仅 `rt`/`time`/`process`/`sync`/`net`/`macros`/`io-util`，不启用多线程运行时）。`source/command.rs` 用 `tokio::process` + 并发读写管道替代 `try_wait` + 20ms 轮询；UCI、ubus、ifup、vendor 同步全部 async。
+- **并发采集**：`read_live_state` 对所有参与接口的 `ubus call network.interface.* status` 做 JoinSet 并发预取并写入进程内缓存；`status` 路径的无线关联列表（iwinfo assoclist）同样并发，且 `read_live_state` 与 `wireless_state` 用 `tokio::join!` 同时执行；`cmd_status` 与 `write-status-cache` 复用同一份快照。
+- **异步探针**：ICMP（ping socket 优先、raw 回退）、TCP connect、DNS 均改为非阻塞 socket + `AsyncFd` + `tokio::time::timeout`，不再为每个 target×dev 阻塞一个 OS 线程；`ping_targets_once`、`gateway_reachable`、`tcp_score` 用 JoinSet 发起并在首个成功后取消其余任务；所有读写等待都受探测 deadline 约束。
+- **健康评分并发化**：四个 (group, family) 的 verdict 探测与其 Gateway/TCP/DNS 分层评分并发执行，`score_group` 拆为可复用纯函数与异步探测层，权重（Link20/GW20/ICMP30/TCP15/DNS15）保持不变。
+- **锁等待异步化**：`state::acquire_lock_async` 以 100ms 粒度等待且总时长仍受 `wait_s` 限制，不阻塞线程；`hotplug_notify` 的排队等待合并为一次有界锁等待。
+
+### 修复
+
+- **定向健康刷新覆盖另一出口（现场症状：`health check: wan=unknown/unknown`）**：`refresh_health_group()` 原先只探测目标组，却把另一组的 verdict/streak/score 按空值重写为 `unknown`/低分，并推进全局 `ts`；设备上 `fm350v6/ifdown` 约每 30 秒触发一次热插拔，导致 WAN 健康状态被持续抹掉。现在保留未刷新组的缓存 verdict/streak/score，定向刷新也不再推进全量 `ts`，不会饿死全量健康轮次。
+- **`group_degraded()` 忽略 `strict_dual_stack=0`**：原实现遍历所有 capable family（含 IPv6），与 `group_complete()`/`group_complete_online()` 在非严格双栈下跳过 IPv6 的语义不一致；一边健康的长失效 IPv6 streak（现场 `wan6_fail=248`）会让健康的 IPv4 WAN 被判「degraded」，在 cooldown 到期后反复 failback → failover 抖动。现在非严格双栈下 IPv6 不参与退化判定。
+- **`release_lock()` 属主校验**：仅在锁目录 `pid` 文件仍指向当前进程时才删除，避免抢锁/陈旧锁回收后误删其他写者的合法锁。
+
+### 实机验证（ImmortalWrt 25.12-SNAPSHOT，aarch64 Cortex-A53）
+
+- `h5000m-netmode status` 单次耗时：0.118s → **0.026s**（10 次平均，约 4.5×）；只读命令输出与旧二进制一致（动态 `switch_age`/`probe_ts` 除外）。
+- 隔离健康探测（`H5000M_HEALTH_STATE=/tmp/...`，同一组目标）：8.38s → **4.02s**（约 2.1×），verdict 与 streak 一致。
+- 部署带 115s 看门狗与 `/root` 备份自动回滚；重启后服务运行、默认路由保持、健康日志稳定为 `wan=1/0 modem=1/unknown`，健康出口按 `mode=wan_first` 稳定回切到 WAN，不再抖动。
+- 预编译二进制体积：`h5000m-netmode` 668072 → 830528 字节；`h5000m-netmode-status` 411864 → 411864 字节。
+
+### 测试
+
+- 新增集成测试 `targeted_health_refresh_preserves_the_other_group_and_ts`：定向刷新 modem 时 WAN verdict/streak/score 与 `ts` 保持不变。
+- 新增集成测试 `ipv6_failure_does_not_degrade_an_exit_when_not_strict`：`strict_dual_stack=0` 时高 `wan6_fail` 不得把健康的 IPv4 WAN 判为 degraded。
+- 新增单元测试 `icmp_points_match_legacy_weights`。
+- `cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test`（41 单元 + 21 集成 + 4 netns）全部通过。
+
+### 变更文件
+
+- 构建：`Cargo.toml`、`Cargo.lock`、`Makefile`（`PKG_RELEASE` 1→2）
+- 后端：`src/system/command.rs`、`src/config/uci.rs`、`src/state.rs`、`src/probe/{mod,icmp,tcp}.rs`、`src/health/{mod,score}.rs`、`src/network/mod.rs`、`src/status.rs`、`src/switch/{budget,mod,transaction}.rs`、`src/reconcile.rs`、`src/rpc.rs`
+- 测试：`tests/backend_logic.rs`、`tests/common/mod.rs`
+- 文档：`README.md`、`CHANGELOG.md`
+- 产物：`root/usr/sbin/h5000m-netmode{,-status}`（aarch64 musl 静态重建）
+
 ## [v1.9.1] — 2026-11-19
 
 新增插件总开关（全局启用/停用），并纳入此前 v1.9.0-r5 的断网修复，作为正式版发布。

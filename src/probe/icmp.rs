@@ -7,13 +7,20 @@
 //! hands us the bare ICMP header, so a type check alone is sufficient. On a
 //! raw socket *every* ICMP packet of that family enters the receive queue, so
 //! the loop strips the IPv4 header (IHL) where present and matches type+ident
-//! until our reply arrives or the deadline expires. `SO_RCVTIMEO` is re-armed
-//! against a hard deadline each round, so a silent uplink costs exactly one
-//! probe timeout and never blocks the switch.
+//! until our reply arrives or the deadline expires.
+//!
+//! Sockets are non-blocking and wrapped in `tokio::io::unix::AsyncFd`; waits
+//! are `tokio::time::timeout` deadlines rather than `SO_RCVTIMEO` + blocking
+//! `recv`/`poll`. A silent uplink still costs exactly one probe timeout, but
+//! the task is parked on epoll instead of pinning a thread, and cancelling a
+//! fan-out drops the sockets immediately.
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::time::{Duration, Instant};
 
+use tokio::io::unix::AsyncFd;
+
+use crate::probe::OwnedFd;
 use crate::types::{Error, Family, Result};
 
 /// Bind a socket to a device. Fails when the device is gone.
@@ -104,24 +111,6 @@ fn bind_ident_v6(fd: i32, start: u16) -> Option<u16> {
     None
 }
 
-/// Re-arm `SO_RCVTIMEO` for the remaining wait. Zero remaining time is
-/// handled by the caller (`recv_echo_reply` returns before calling this).
-fn set_recv_timeout_us(fd: i32, us: i64) {
-    let tv = libc::timeval {
-        tv_sec: (us / 1_000_000) as _,
-        tv_usec: (us % 1_000_000) as _,
-    };
-    unsafe {
-        libc::setsockopt(
-            fd,
-            libc::SOL_SOCKET,
-            libc::SO_RCVTIMEO,
-            &tv as *const libc::timeval as *const libc::c_void,
-            std::mem::size_of::<libc::timeval>() as libc::socklen_t,
-        );
-    }
-}
-
 /// Raw ICMPv6 sockets must declare the checksum offset (RFC 3542); Linux then
 /// recomputes the checksum in both directions. Offset 2 = the ICMPv6 header
 /// checksum field.
@@ -153,8 +142,8 @@ fn deadline(timeout: u32) -> Instant {
 /// `expect_id` is only set for raw paths: on a ping socket the kernel demuxes
 /// by ident, so any echo reply in the queue is ours. On a raw socket the
 /// ident check discards traffic from concurrent probers and other daemons.
-fn recv_echo_reply(
-    fd: i32,
+async fn recv_echo_reply(
+    afd: &AsyncFd<OwnedFd>,
     reply_type: u8,
     expect_id: bool,
     id: u16,
@@ -167,10 +156,41 @@ fn recv_echo_reply(
         if remaining.is_zero() {
             return false;
         }
-        set_recv_timeout_us(fd, remaining.as_micros().min(i64::MAX as u128) as i64);
-        let n = unsafe { libc::recv(fd, buf.as_mut_ptr() as *mut libc::c_void, buf.len(), 0) };
-        if n < 0 {
-            return false; // timeout (EAGAIN) or socket error
+        let n: i32 = match tokio::time::timeout(remaining, async {
+            loop {
+                let mut guard = match afd.readable().await {
+                    Ok(g) => g,
+                    Err(_) => return -1i32,
+                };
+                match guard.try_io(|inner| {
+                    let rc = unsafe {
+                        libc::recv(
+                            inner.get_ref().0,
+                            buf.as_mut_ptr() as *mut libc::c_void,
+                            buf.len(),
+                            0,
+                        )
+                    };
+                    if rc < 0 {
+                        Err(std::io::Error::last_os_error())
+                    } else {
+                        Ok(rc as usize)
+                    }
+                }) {
+                    Ok(Ok(n)) => return n as i32,
+                    Ok(Err(e)) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                    Ok(Err(_)) => return -1i32,
+                    Err(_would_block) => continue,
+                }
+            }
+        })
+        .await
+        {
+            Ok(n) => n,
+            Err(_) => return false, // deadline
+        };
+        if n <= 0 {
+            return false; // socket error
         }
         let n = n as usize;
         let start = if strip_v4_ip {
@@ -234,7 +254,12 @@ fn build_v4_pkt(id: u16, seq: u16) -> Vec<u8> {
     pkt
 }
 
-fn send_v4(fd: i32, addr4: Ipv4Addr, pkt: &[u8]) -> Result<()> {
+async fn send_v4(
+    afd: &AsyncFd<OwnedFd>,
+    addr4: Ipv4Addr,
+    pkt: &[u8],
+    deadline: Instant,
+) -> Result<()> {
     // `s_addr` wants the address bytes in network order *in memory*. octets()
     // already is that byte sequence, so from_ne_bytes alone is correct; the
     // previous `.to_be()` double-swap turned 223.5.5.5 into 5.5.5.223 on
@@ -247,23 +272,38 @@ fn send_v4(fd: i32, addr4: Ipv4Addr, pkt: &[u8]) -> Result<()> {
         },
         sin_zero: [0; 8],
     };
-    let rc = unsafe {
-        libc::sendto(
-            fd,
-            pkt.as_ptr() as *const libc::c_void,
-            pkt.len(),
-            0,
-            &sa as *const libc::sockaddr_in as *const libc::sockaddr,
-            std::mem::size_of::<libc::sockaddr_in>() as libc::socklen_t,
-        )
-    };
-    if rc < 0 {
-        return Err(Error::probe(format!(
-            "icmp sendto: {}",
-            std::io::Error::last_os_error()
-        )));
+    loop {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            return Err(Error::probe("icmp write deadline"));
+        }
+        let mut guard = tokio::time::timeout(remaining, afd.writable())
+            .await
+            .map_err(|_| Error::probe("icmp writable timeout"))?
+            .map_err(|e| Error::probe(format!("icmp writable: {e}")))?;
+        match guard.try_io(|inner| {
+            let rc = unsafe {
+                libc::sendto(
+                    inner.get_ref().0,
+                    pkt.as_ptr() as *const libc::c_void,
+                    pkt.len(),
+                    0,
+                    &sa as *const libc::sockaddr_in as *const libc::sockaddr,
+                    std::mem::size_of::<libc::sockaddr_in>() as libc::socklen_t,
+                )
+            };
+            if rc < 0 {
+                Err(std::io::Error::last_os_error())
+            } else {
+                Ok(())
+            }
+        }) {
+            Ok(Ok(())) => return Ok(()),
+            Ok(Err(e)) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Ok(Err(e)) => return Err(Error::probe(format!("icmp sendto: {e}"))),
+            Err(_would_block) => continue,
+        }
     }
-    Ok(())
 }
 
 fn build_v6_pkt(id: u16, seq: u16, src6: Ipv6Addr, dst6: Ipv6Addr) -> Vec<u8> {
@@ -290,7 +330,12 @@ fn build_v6_pkt(id: u16, seq: u16, src6: Ipv6Addr, dst6: Ipv6Addr) -> Vec<u8> {
     pkt
 }
 
-fn send_v6(fd: i32, addr6: Ipv6Addr, pkt: &[u8]) -> Result<()> {
+async fn send_v6(
+    afd: &AsyncFd<OwnedFd>,
+    addr6: Ipv6Addr,
+    pkt: &[u8],
+    deadline: Instant,
+) -> Result<()> {
     let sa = libc::sockaddr_in6 {
         sin6_family: libc::AF_INET6 as u16,
         sin6_port: 0,
@@ -300,55 +345,72 @@ fn send_v6(fd: i32, addr6: Ipv6Addr, pkt: &[u8]) -> Result<()> {
         },
         sin6_scope_id: 0,
     };
-    let rc = unsafe {
-        libc::sendto(
-            fd,
-            pkt.as_ptr() as *const libc::c_void,
-            pkt.len(),
-            0,
-            &sa as *const libc::sockaddr_in6 as *const libc::sockaddr,
-            std::mem::size_of::<libc::sockaddr_in6>() as libc::socklen_t,
-        )
-    };
-    if rc < 0 {
-        return Err(Error::probe(format!(
-            "icmpv6 sendto: {}",
-            std::io::Error::last_os_error()
-        )));
+    loop {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            return Err(Error::probe("icmpv6 write deadline"));
+        }
+        let mut guard = tokio::time::timeout(remaining, afd.writable())
+            .await
+            .map_err(|_| Error::probe("icmpv6 writable timeout"))?
+            .map_err(|e| Error::probe(format!("icmpv6 writable: {e}")))?;
+        match guard.try_io(|inner| {
+            let rc = unsafe {
+                libc::sendto(
+                    inner.get_ref().0,
+                    pkt.as_ptr() as *const libc::c_void,
+                    pkt.len(),
+                    0,
+                    &sa as *const libc::sockaddr_in6 as *const libc::sockaddr,
+                    std::mem::size_of::<libc::sockaddr_in6>() as libc::socklen_t,
+                )
+            };
+            if rc < 0 {
+                Err(std::io::Error::last_os_error())
+            } else {
+                Ok(())
+            }
+        }) {
+            Ok(Ok(())) => return Ok(()),
+            Ok(Err(e)) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Ok(Err(e)) => return Err(Error::probe(format!("icmpv6 sendto: {e}"))),
+            Err(_would_block) => continue,
+        }
     }
-    Ok(())
 }
 
 // ---------------------------------------------------------------------------
 // Probe entry points: ping socket first, raw fallback
 // ---------------------------------------------------------------------------
 
-fn ping_v4(dev: &str, target: IpAddr, timeout: u32, seq: u16) -> Result<bool> {
+async fn ping_v4(dev: &str, target: IpAddr, timeout: u32, seq: u16) -> Result<bool> {
     let IpAddr::V4(addr4) = target else {
         return Err(Error::probe("v4 probe with v6 target"));
     };
     let id = (std::process::id() & 0xffff) as u16;
     let dl = deadline(timeout);
 
-    let dgram = unsafe { libc::socket(libc::AF_INET, libc::SOCK_DGRAM, libc::IPPROTO_ICMP) };
+    let dgram = unsafe {
+        libc::socket(
+            libc::AF_INET,
+            libc::SOCK_DGRAM | libc::SOCK_CLOEXEC | libc::SOCK_NONBLOCK,
+            libc::IPPROTO_ICMP,
+        )
+    };
     if dgram >= 0 {
-        let out = (|| -> Result<bool> {
-            bind_device(dgram, dev)?;
+        let out: Result<bool> = async {
+            let afd = unsafe { AsyncFd::register(OwnedFd(dgram)) }
+                .map_err(|e| Error::probe(format!("icmp register: {e}")))?;
+            let fd = afd.get_ref().0;
+            bind_device(fd, dev)?;
             // The kernel rewrites the echo ident from inet_sport on send, so
             // the packet must be built with the ident actually bound.
-            let bound = bind_ident_v4(dgram, id).ok_or_else(|| Error::probe("icmp bind ident"))?;
+            let bound = bind_ident_v4(fd, id).ok_or_else(|| Error::probe("icmp bind ident"))?;
             let pkt = build_v4_pkt(bound, seq);
-            send_v4(dgram, addr4, &pkt)?;
-            Ok(recv_echo_reply(
-                dgram,
-                ICMP_ECHO_REPLY,
-                false,
-                bound,
-                false,
-                dl,
-            ))
-        })();
-        unsafe { libc::close(dgram) };
+            send_v4(&afd, addr4, &pkt, dl).await?;
+            Ok(recv_echo_reply(&afd, ICMP_ECHO_REPLY, false, bound, false, dl).await)
+        }
+        .await;
         if let Ok(v) = out {
             return Ok(v);
         }
@@ -356,21 +418,26 @@ fn ping_v4(dev: &str, target: IpAddr, timeout: u32, seq: u16) -> Result<bool> {
 
     // Fallback: raw ICMP (root). The ident check discards replies belonging
     // to concurrent probers sharing the same device socket queues.
-    let raw = unsafe { libc::socket(libc::AF_INET, libc::SOCK_RAW, libc::IPPROTO_ICMP) };
+    let raw = unsafe {
+        libc::socket(
+            libc::AF_INET,
+            libc::SOCK_RAW | libc::SOCK_CLOEXEC | libc::SOCK_NONBLOCK,
+            libc::IPPROTO_ICMP,
+        )
+    };
     if raw < 0 {
         return Err(Error::probe(format!(
             "icmp socket: {}",
             std::io::Error::last_os_error()
         )));
     }
-    let out = (|| -> Result<bool> {
-        bind_device(raw, dev)?;
-        let pkt = build_v4_pkt(id, seq);
-        send_v4(raw, addr4, &pkt)?;
-        Ok(recv_echo_reply(raw, ICMP_ECHO_REPLY, true, id, true, dl))
-    })();
-    unsafe { libc::close(raw) };
-    out
+    let afd = unsafe { AsyncFd::register(OwnedFd(raw)) }
+        .map_err(|e| Error::probe(format!("icmp register: {e}")))?;
+    let fd = afd.get_ref().0;
+    bind_device(fd, dev)?;
+    let pkt = build_v4_pkt(id, seq);
+    send_v4(&afd, addr4, &pkt, dl).await?;
+    Ok(recv_echo_reply(&afd, ICMP_ECHO_REPLY, true, id, true, dl).await)
 }
 
 /// Source address: a non-link-local address on the probed device.
@@ -391,7 +458,7 @@ fn v6_source(dev: &str) -> Result<Ipv6Addr> {
         .map_err(|_| Error::probe("bad v6 source"))
 }
 
-fn ping_v6(dev: &str, target: IpAddr, timeout: u32, seq: u16) -> Result<bool> {
+async fn ping_v6(dev: &str, target: IpAddr, timeout: u32, seq: u16) -> Result<bool> {
     let IpAddr::V6(addr6) = target else {
         return Err(Error::probe("v6 probe with v4 target"));
     };
@@ -399,30 +466,37 @@ fn ping_v6(dev: &str, target: IpAddr, timeout: u32, seq: u16) -> Result<bool> {
     let id = (std::process::id() & 0xffff) as u16;
     let dl = deadline(timeout);
 
-    let dgram = unsafe { libc::socket(libc::AF_INET6, libc::SOCK_DGRAM, libc::IPPROTO_ICMPV6) };
+    let dgram = unsafe {
+        libc::socket(
+            libc::AF_INET6,
+            libc::SOCK_DGRAM | libc::SOCK_CLOEXEC | libc::SOCK_NONBLOCK,
+            libc::IPPROTO_ICMPV6,
+        )
+    };
     if dgram >= 0 {
-        let out = (|| -> Result<bool> {
-            bind_device(dgram, dev)?;
-            let bound =
-                bind_ident_v6(dgram, id).ok_or_else(|| Error::probe("icmpv6 bind ident"))?;
+        let out: Result<bool> = async {
+            let afd = unsafe { AsyncFd::register(OwnedFd(dgram)) }
+                .map_err(|e| Error::probe(format!("icmpv6 register: {e}")))?;
+            let fd = afd.get_ref().0;
+            bind_device(fd, dev)?;
+            let bound = bind_ident_v6(fd, id).ok_or_else(|| Error::probe("icmpv6 bind ident"))?;
             let pkt = build_v6_pkt(bound, seq, src6, addr6);
-            send_v6(dgram, addr6, &pkt)?;
-            Ok(recv_echo_reply(
-                dgram,
-                ICMPV6_ECHO_REPLY,
-                false,
-                bound,
-                false,
-                dl,
-            ))
-        })();
-        unsafe { libc::close(dgram) };
+            send_v6(&afd, addr6, &pkt, dl).await?;
+            Ok(recv_echo_reply(&afd, ICMPV6_ECHO_REPLY, false, bound, false, dl).await)
+        }
+        .await;
         if let Ok(v) = out {
             return Ok(v);
         }
     }
 
-    let raw = unsafe { libc::socket(libc::AF_INET6, libc::SOCK_RAW, libc::IPPROTO_ICMPV6) };
+    let raw = unsafe {
+        libc::socket(
+            libc::AF_INET6,
+            libc::SOCK_RAW | libc::SOCK_CLOEXEC | libc::SOCK_NONBLOCK,
+            libc::IPPROTO_ICMPV6,
+        )
+    };
     if raw < 0 {
         return Err(Error::probe(format!(
             "icmpv6 socket: {}",
@@ -430,31 +504,32 @@ fn ping_v6(dev: &str, target: IpAddr, timeout: u32, seq: u16) -> Result<bool> {
         )));
     }
     set_v6_checksum(raw);
-    let out = (|| -> Result<bool> {
-        bind_device(raw, dev)?;
-        let pkt = build_v6_pkt(id, seq, src6, addr6);
-        send_v6(raw, addr6, &pkt)?;
-        Ok(recv_echo_reply(raw, ICMPV6_ECHO_REPLY, true, id, false, dl))
-    })();
-    unsafe { libc::close(raw) };
-    out
+    let afd = unsafe { AsyncFd::register(OwnedFd(raw)) }
+        .map_err(|e| Error::probe(format!("icmpv6 register: {e}")))?;
+    let fd = afd.get_ref().0;
+    bind_device(fd, dev)?;
+    let pkt = build_v6_pkt(id, seq, src6, addr6);
+    send_v6(&afd, addr6, &pkt, dl).await?;
+    Ok(recv_echo_reply(&afd, ICMPV6_ECHO_REPLY, true, id, false, dl).await)
 }
 
 /// One bounded ICMP probe: `ping_one <family> <dev> <timeout> <target>`.
-pub fn ping_one(family: Family, dev: &str, timeout: u32, target: &str) -> Result<bool> {
+pub async fn ping_one(family: Family, dev: &str, timeout: u32, target: &str) -> Result<bool> {
     let ip: IpAddr = target
         .parse()
         .map_err(|_| Error::probe(format!("bad target {target}")))?;
     let seq = (std::process::id() & 0xffff) as u16;
     match family {
-        Family::V4 => ping_v4(dev, ip, timeout, seq),
-        Family::V6 => ping_v6(dev, ip, timeout, seq),
+        Family::V4 => ping_v4(dev, ip, timeout, seq).await,
+        Family::V6 => ping_v6(dev, ip, timeout, seq).await,
     }
 }
 
 /// Fire every (target, device) probe in parallel; any success answers the
-/// round. Exactly the semantics of the shell `ping_targets_once`.
-pub fn ping_targets_once(
+/// round. Exactly the semantics of the shell `ping_targets_once`. Tasks are
+/// Tokio tasks over non-blocking sockets; the first success drops the rest of
+/// the set (closing their sockets) instead of waiting for stragglers.
+pub async fn ping_targets_once(
     family: Family,
     devs: &[String],
     timeout: u32,
@@ -463,7 +538,7 @@ pub fn ping_targets_once(
     if devs.is_empty() {
         return false;
     }
-    let mut handles = Vec::new();
+    let mut set = tokio::task::JoinSet::new();
     for target in targets {
         // Family filter: a v6 target only probes v6 rounds, and vice versa.
         let fam_ok = if family == Family::V6 {
@@ -477,29 +552,41 @@ pub fn ping_targets_once(
         for dev in devs {
             let dev = dev.clone();
             let target = target.clone();
-            handles.push(std::thread::spawn(move || {
-                ping_one(family, &dev, timeout, &target).unwrap_or(false)
-            }));
+            set.spawn(async move {
+                ping_one(family, &dev, timeout, &target)
+                    .await
+                    .unwrap_or(false)
+            });
         }
     }
-    if handles.is_empty() {
+    if set.is_empty() {
         return false;
     }
-    for h in handles {
-        if h.join().unwrap_or(false) {
+    while let Some(res) = set.join_next().await {
+        if res.unwrap_or(false) {
+            set.abort_all();
             return true;
         }
     }
     false
 }
 
-/// Gateway reachability (advisory, never a sole verdict).
-pub fn gateway_reachable(family: Family, devs: &[String], gw: &str, timeout: u32) -> bool {
-    if gw.is_empty() {
+/// Gateway reachability (advisory, never a sole verdict). All devices are
+/// probed concurrently so a dead path on the first device cannot delay the
+/// answer from another.
+pub async fn gateway_reachable(family: Family, devs: &[String], gw: &str, timeout: u32) -> bool {
+    if gw.is_empty() || devs.is_empty() {
         return false;
     }
+    let mut set = tokio::task::JoinSet::new();
     for dev in devs {
-        if ping_one(family, dev, timeout, gw).unwrap_or(false) {
+        let dev = dev.clone();
+        let gw = gw.to_string();
+        set.spawn(async move { ping_one(family, &dev, timeout, &gw).await.unwrap_or(false) });
+    }
+    while let Some(res) = set.join_next().await {
+        if res.unwrap_or(false) {
+            set.abort_all();
             return true;
         }
     }

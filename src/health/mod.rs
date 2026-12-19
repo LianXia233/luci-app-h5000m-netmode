@@ -10,6 +10,14 @@
 //! The optional layered score (Link/Gateway/ICMP/TCP/DNS) is *reported* in the
 //! status output; it never gates a switch – the auto-switch decision keeps the
 //! legacy verdict+streak contract.
+//!
+//! All probes run as Tokio tasks: the four (group, family) verdict probes and
+//! their gateway/TCP/DNS scoring layers are in flight together, and a targeted
+//! refresh (`refresh_health_group`) only touches its own group — the other
+//! group's cached verdict, streak and score are preserved instead of being
+//! overwritten with `unknown`, and it does not advance the full-round `ts`
+//! stamp (so a flapping interface cannot indefinitely starve the other group
+//! of a full probe).
 
 use crate::config::AppConfig;
 use crate::network::{self, LiveSnapshot};
@@ -38,97 +46,133 @@ pub fn throttle_ok(cfg: &AppConfig, force: bool) -> bool {
 
 /// `refresh_health <force>`: one bounded probe round for every (group, family)
 /// that structurally can answer; verdicts and failure streaks are persisted.
-/// The four (group, family) probes run in PARALLEL: this runs while the writer
-/// lock is held on the hotplug/reconcile path, and a sequential worst case
-/// (four families × attempts × timeout) could park the lock for half a minute.
-pub fn refresh_health(snap: &LiveSnapshot, cfg: &AppConfig, force: bool) {
-    refresh_health_scope(snap, cfg, force, None);
+/// The four (group, family) probes run in parallel as Tokio tasks: this runs
+/// while the writer lock is held on the hotplug/reconcile path, and a
+/// sequential worst case (four families × attempts × timeout) could park the
+/// lock for half a minute.
+pub async fn refresh_health(snap: &LiveSnapshot, cfg: &AppConfig, force: bool) {
+    refresh_health_scope(snap, cfg, force, None).await;
 }
 
 /// `refresh_health_group <force>`: the hotplug path's targeted variant -
 /// refresh only the two families of ONE group (the exit the event belongs
-/// to). The other group's cached verdicts stay: an event on the modem cannot
-/// change what the wired WAN answers, and those verdicts are at most
-/// `health_probe_interval` old, exactly what the throttled path accepts.
-pub fn refresh_health_group(snap: &LiveSnapshot, cfg: &AppConfig, force: bool, group: Group) {
-    refresh_health_scope(snap, cfg, force, Some(group));
+/// to). The other group's cached verdicts, streaks and scores stay: an event
+/// on the modem cannot change what the wired WAN answers, and those verdicts
+/// are at most `health_probe_interval` old, exactly what the throttled path
+/// accepts.
+pub async fn refresh_health_group(snap: &LiveSnapshot, cfg: &AppConfig, force: bool, group: Group) {
+    refresh_health_scope(snap, cfg, force, Some(group)).await;
 }
 
-fn refresh_health_scope(snap: &LiveSnapshot, cfg: &AppConfig, force: bool, only: Option<Group>) {
+fn verdict_key(g: Group, f: Family) -> String {
+    let base = match g {
+        Group::Wan => "wan",
+        Group::Modem => "modem",
+    };
+    format!("{base}{}", f.suffix())
+}
+
+fn fail_key(g: Group, f: Family) -> String {
+    format!("{}_fail", verdict_key(g, f))
+}
+
+fn score_key(g: Group, f: Family) -> String {
+    format!("{}_score", verdict_key(g, f))
+}
+
+/// Evaluate one (group, family) pair: the verdict probe runs concurrently
+/// with the scoring layers. When the pair is not being refreshed, its cached
+/// verdict/score are returned untouched.
+async fn eval_pair(
+    snap: &LiveSnapshot,
+    cfg: &AppConfig,
+    g: Group,
+    f: Family,
+    refresh: bool,
+) -> (Verdict, u32) {
+    if !refresh {
+        let v = Verdict::parse(&state::health_get(&verdict_key(g, f)));
+        let sc = crate::types::num_or::<u32>(&state::health_get(&score_key(g, f)), 0);
+        return (v, sc);
+    }
+
+    let ready = match (g, f) {
+        (Group::Wan, Family::V4) => snap.wan4_ready,
+        (Group::Wan, Family::V6) => snap.wan6_ready,
+        (Group::Modem, Family::V4) => snap.modem4_ready,
+        (Group::Modem, Family::V6) => snap.modem6_ready,
+    };
+    let devs = snap.group_devs(g, f).to_vec();
+    let probe_fut = async {
+        if ready {
+            probe::probe_group_family(
+                f,
+                g,
+                &devs,
+                cfg.probe_attempts,
+                cfg.probe_ok,
+                cfg.probe_timeout,
+                &cfg.probe_targets,
+                &cfg.probe_targets6,
+            )
+            .await
+        } else {
+            // A family that cannot answer is `unknown`, never a failure - no
+            // probe is spawned for it.
+            Verdict::Unknown
+        }
+    };
+    let link = score::link_points(snap, g, f);
+    let (verdict, probe_pts) = tokio::join!(probe_fut, score::probe_layer_points(snap, cfg, g, f));
+    let score = (link + probe_pts + score::icmp_points(verdict)).min(100);
+    (verdict, score)
+}
+
+async fn refresh_health_scope(
+    snap: &LiveSnapshot,
+    cfg: &AppConfig,
+    force: bool,
+    only: Option<Group>,
+) {
     if !throttle_ok(cfg, force) {
         return;
     }
 
-    let pairs: Vec<(Group, Family)> = Group::ALL
-        .iter()
-        .flat_map(|g| Family::ALL.iter().map(move |f| (*g, *f)))
-        .filter(|(g, _)| only.map(|o| o == *g).unwrap_or(true))
-        .collect();
+    let selected = |g: Group| only.map(|o| o == g).unwrap_or(true);
 
-    let results: Vec<(Group, Family, Verdict)> = {
-        let snap_ref = &snap;
-        let cfg_ref = &cfg;
-        std::thread::scope(|s| {
-            let handles: Vec<_> = pairs
-                .iter()
-                .map(|(g, fam)| {
-                    let ready = match (g, fam) {
-                        (Group::Wan, Family::V4) => snap.wan4_ready,
-                        (Group::Wan, Family::V6) => snap.wan6_ready,
-                        (Group::Modem, Family::V4) => snap.modem4_ready,
-                        (Group::Modem, Family::V6) => snap.modem6_ready,
-                    };
-                    let devs = snap_ref.group_devs(*g, *fam).to_vec();
-                    // A family that cannot answer is `unknown`, never a
-                    // failure - no probe is spawned for it.
-                    let probe = if ready {
-                        s.spawn(move || {
-                            probe::probe_group_family(
-                                *fam,
-                                *g,
-                                &devs,
-                                cfg_ref.probe_attempts,
-                                cfg_ref.probe_ok,
-                                cfg_ref.probe_timeout,
-                                &cfg_ref.probe_targets,
-                                &cfg_ref.probe_targets6,
-                            )
-                        })
-                    } else {
-                        s.spawn(move || Verdict::Unknown)
-                    };
-                    (*g, *fam, probe)
-                })
-                .collect();
-            handles
-                .into_iter()
-                .map(|(g, fam, h)| (g, fam, h.join().unwrap_or(Verdict::Unknown)))
-                .collect()
-        })
-    };
-    let verdict_of = |g: Group, f: Family| -> Verdict {
-        results
-            .iter()
-            .find(|(rg, rf, _)| *rg == g && *rf == f)
-            .map(|(_, _, v)| *v)
-            .unwrap_or(Verdict::Unknown)
-    };
-    let wan = verdict_of(Group::Wan, Family::V4);
-    let wan6 = verdict_of(Group::Wan, Family::V6);
-    let modem = verdict_of(Group::Modem, Family::V4);
-    let modem6 = verdict_of(Group::Modem, Family::V6);
+    let (r_w4, r_w6, r_m4, r_m6) = tokio::join!(
+        eval_pair(snap, cfg, Group::Wan, Family::V4, selected(Group::Wan)),
+        eval_pair(snap, cfg, Group::Wan, Family::V6, selected(Group::Wan)),
+        eval_pair(snap, cfg, Group::Modem, Family::V4, selected(Group::Modem)),
+        eval_pair(snap, cfg, Group::Modem, Family::V6, selected(Group::Modem)),
+    );
+
+    let wan = r_w4.0;
+    let wan6 = r_w6.0;
+    let modem = r_m4.0;
+    let modem6 = r_m6.0;
 
     let now = crate::system::clock::unix_ts();
-    let wan_fail = next_streak("wan_fail", wan);
-    let modem_fail = next_streak("modem_fail", modem);
-    let wan6_fail = next_streak("wan6_fail", wan6);
-    let modem6_fail = next_streak("modem6_fail", modem6);
+    let streak = |g: Group, f: Family, v: Verdict| -> u32 {
+        if selected(g) {
+            next_streak(&fail_key(g, f), v)
+        } else {
+            crate::types::num_or::<u32>(&state::health_get(&fail_key(g, f)), 0)
+        }
+    };
+    let wan_fail = streak(Group::Wan, Family::V4, wan);
+    let modem_fail = streak(Group::Modem, Family::V4, modem);
+    let wan6_fail = streak(Group::Wan, Family::V6, wan6);
+    let modem6_fail = streak(Group::Modem, Family::V6, modem6);
 
-    // Optional layered score (reported only).
-    let s4_wan = score::score_group(snap, cfg, Group::Wan, Family::V4, wan);
-    let s6_wan = score::score_group(snap, cfg, Group::Wan, Family::V6, wan6);
-    let s4_modem = score::score_group(snap, cfg, Group::Modem, Family::V4, modem);
-    let s6_modem = score::score_group(snap, cfg, Group::Modem, Family::V6, modem6);
+    // Targeted refresh keeps the full-round timestamp intact; otherwise a
+    // frequently flapping interface would keep resetting the interval and
+    // the other group's cached verdicts would never be refreshed.
+    let ts = if only.is_none() {
+        now.to_string()
+    } else {
+        state::health_get("ts")
+    };
 
     let _ = state::health_write(&[
         ("wan", wan.as_str()),
@@ -139,11 +183,11 @@ fn refresh_health_scope(snap: &LiveSnapshot, cfg: &AppConfig, force: bool, only:
         ("modem_fail", &modem_fail.to_string()),
         ("wan6_fail", &wan6_fail.to_string()),
         ("modem6_fail", &modem6_fail.to_string()),
-        ("wan_score", &s4_wan.to_string()),
-        ("wan6_score", &s6_wan.to_string()),
-        ("modem_score", &s4_modem.to_string()),
-        ("modem6_score", &s6_modem.to_string()),
-        ("ts", &now.to_string()),
+        ("wan_score", &r_w4.1.to_string()),
+        ("wan6_score", &r_w6.1.to_string()),
+        ("modem_score", &r_m4.1.to_string()),
+        ("modem6_score", &r_m6.1.to_string()),
+        ("ts", &ts),
     ]);
 
     log::log_info(
@@ -177,6 +221,14 @@ pub fn group_degraded(snap: &LiveSnapshot, cfg: &AppConfig, g: Group) -> bool {
         return false;
     }
     for fam in Family::ALL {
+        // strict_dual_stack=0: IPv6 never gates the group predicates. The old
+        // loop ignored strict_dual_stack here even though group_complete /
+        // group_complete_online skip v6, so a long-dead wan6 streak made a
+        // healthy IPv4 WAN look "degraded" and flipped the exit back and forth
+        // between failback and failover on every cooldown.
+        if fam == Family::V6 && !cfg.strict_dual_stack {
+            continue;
+        }
         if !network::group_family_required(snap, g, fam, cfg.strict_dual_stack) {
             continue;
         }
@@ -197,5 +249,15 @@ mod tests {
         let c = AppConfig::default();
         let _ = c;
         assert_eq!(next_streak("wan_fail", Verdict::Unknown), 0);
+    }
+
+    #[test]
+    fn health_keys_stay_compatible() {
+        assert_eq!(verdict_key(Group::Wan, Family::V4), "wan");
+        assert_eq!(verdict_key(Group::Wan, Family::V6), "wan6");
+        assert_eq!(verdict_key(Group::Modem, Family::V4), "modem");
+        assert_eq!(verdict_key(Group::Modem, Family::V6), "modem6");
+        assert_eq!(fail_key(Group::Modem, Family::V6), "modem6_fail");
+        assert_eq!(score_key(Group::Wan, Family::V6), "wan6_score");
     }
 }

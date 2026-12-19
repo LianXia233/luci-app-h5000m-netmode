@@ -108,7 +108,7 @@ const ALIGN_RELOAD_SETTLE_S: u32 = 2;
 
 /// `align_to <group> <reason>`: probe, commit both families, verify; on any
 /// failure restore the previous owner.
-pub fn align_to(
+pub async fn align_to(
     cfg: &AppConfig,
     group: Group,
     reason: &str,
@@ -130,7 +130,7 @@ pub fn align_to(
     // interface whose default route is parked can never become ready - so an
     // alignment back to WAN could previously only succeed through a manual
     // switch (which is exactly what `prepare_group` does for `switch_run`).
-    crate::switch::prepare_group(group, cfg.mode, snap);
+    crate::switch::prepare_group(group, cfg.mode, snap).await;
 
     // `prepare_group` only ifups a section that is down or has no device. A
     // family that already holds an address but has no default route is the
@@ -150,18 +150,18 @@ pub fn align_to(
                 "reconcile",
                 &format!("bringing {sec} up so its default route is re-installed"),
             );
-            let _ = crate::system::command::ifup_section(&sec);
+            let _ = crate::system::command::ifup_section(&sec).await;
             reloaded = true;
         }
     }
     if reloaded {
-        std::thread::sleep(std::time::Duration::from_secs(ALIGN_RELOAD_SETTLE_S as u64));
+        tokio::time::sleep(std::time::Duration::from_secs(ALIGN_RELOAD_SETTLE_S as u64)).await;
     }
 
     // Judge the target on a fresh view: the policy write above and the ifup
     // both postdate the caller's snapshot.
-    let fresh = network::read_live_state();
-    if let Err(e) = transaction::verify_group_online(&fresh, cfg, group) {
+    let fresh = network::read_live_state().await;
+    if let Err(e) = transaction::verify_group_online(&fresh, cfg, group).await {
         log::log_info(
             "reconcile",
             &format!("alignment to {} aborted: {}", group.as_str(), e),
@@ -211,7 +211,7 @@ pub fn align_to(
     // thing the switch state machine's apply_group_holes prevents. Only a
     // target with a committed family may park anything: a vacuous target
     // (`ok == false`, no section) must never remove the working exit.
-    if ok && !transaction::apply_group_holes(cfg.mode, &fresh, cfg, group) {
+    if ok && !transaction::apply_group_holes(cfg.mode, &fresh, cfg, group).await {
         ok = false;
     }
 
@@ -223,7 +223,7 @@ pub fn align_to(
     // fails under strict_dual_stack=0 (IPv6 is an enhancement, not a gate).
     // The view must be taken AFTER the commit and the hole parking: judging a
     // pre-surgery snapshot reported the just-deleted standby route as a leak.
-    let post = network::read_live_state();
+    let post = network::read_live_state().await;
     if ok && transaction::verify_commit(&post, group, cfg).is_ok() {
         mark_align(reason, group.as_str());
         let _ = state::state_write(&[
@@ -237,7 +237,7 @@ pub fn align_to(
             ("pid", ""),
         ]);
         clear_candidate();
-        crate::health::refresh_health(&post, cfg, false);
+        crate::health::refresh_health(&post, cfg, false).await;
         return Ok(());
     }
 
@@ -251,7 +251,8 @@ pub fn align_to(
     for fam in Family::ALL {
         let _ = commit_family(fam, previous, Some(group), &fresh);
     }
-    transaction::post_failure_converge(&network::read_live_state(), cfg);
+    let post = network::read_live_state().await;
+    transaction::post_failure_converge(&post, cfg);
     let _ = state::state_write(&[
         ("state", SmState::FAILED),
         ("result", "failed"),
@@ -266,12 +267,12 @@ pub fn align_to(
         ),
         ("pid", ""),
     ]);
-    crate::health::refresh_health(&network::read_live_state(), cfg, false);
+    crate::health::refresh_health(&post, cfg, false).await;
     Err(crate::types::Error::switch("align_verify_failed"))
 }
 
 /// `write_ipv6_owner`: the audit field the LuCI page reads to flag a split.
-pub fn write_ipv6_owner(value: &str) {
+pub async fn write_ipv6_owner(value: &str) {
     let value = match value {
         "wan" | "modem" | "split" | "none" => value,
         _ => "none",
@@ -285,6 +286,7 @@ pub fn write_ipv6_owner(value: &str) {
         "h5000m_netmode.settings.ipv6_owner",
         value,
     )
+    .await
     .is_err()
     {
         return;
@@ -317,7 +319,7 @@ pub fn write_ipv6_owner(value: &str) {
 /// standby's holes are deliberate and must stay closed, so this can never
 /// fight `apply_group_holes`. An absent option already means 1 (netifd's
 /// default), so a stock config is not rewritten.
-fn repair_primary_policy(cfg: &AppConfig, snap: &LiveSnapshot) -> bool {
+async fn repair_primary_policy(cfg: &AppConfig, snap: &LiveSnapshot) -> bool {
     let primary = cfg.mode.primary_group();
     let mut lines: Vec<String> = Vec::new();
     let mut sections: Vec<String> = Vec::new();
@@ -338,7 +340,7 @@ fn repair_primary_policy(cfg: &AppConfig, snap: &LiveSnapshot) -> bool {
     if lines.is_empty() {
         return false;
     }
-    if let Err(e) = transaction::apply_uci_lines(&lines, "network") {
+    if let Err(e) = transaction::apply_uci_lines(&lines, "network").await {
         log::log_warn(
             "reconcile",
             &format!("failed to restore the parked primary default route: {e}"),
@@ -359,12 +361,12 @@ fn repair_primary_policy(cfg: &AppConfig, snap: &LiveSnapshot) -> bool {
                 "reconcile",
                 &format!("bringing {sec} up so its default route is re-installed"),
             );
-            let _ = crate::system::command::ifup_section(sec);
+            let _ = crate::system::command::ifup_section(sec).await;
             reloaded = true;
         }
     }
     if reloaded {
-        std::thread::sleep(std::time::Duration::from_secs(ALIGN_RELOAD_SETTLE_S as u64));
+        tokio::time::sleep(std::time::Duration::from_secs(ALIGN_RELOAD_SETTLE_S as u64)).await;
     }
     log::log_warn(
         "reconcile",
@@ -380,7 +382,7 @@ fn repair_primary_policy(cfg: &AppConfig, snap: &LiveSnapshot) -> bool {
 /// `reconcile_align`: the decision half of the reconciler (see the shell
 /// version for the exact branch semantics).
 #[allow(unused_assignments)]
-pub fn reconcile_align(cfg: &AppConfig, snap: &LiveSnapshot, force: bool) -> Result<()> {
+pub async fn reconcile_align(cfg: &AppConfig, snap: &LiveSnapshot, force: bool) -> Result<()> {
     let s4 = network::slot_owner_family(snap, Family::V4);
     let s6 = network::slot_owner_family(snap, Family::V6);
     let s4 = if s4.is_empty() {
@@ -414,14 +416,19 @@ pub fn reconcile_align(cfg: &AppConfig, snap: &LiveSnapshot, force: bool) -> Res
                                 standby.as_str()
                             ),
                         );
-                        if align_to(cfg, standby, "exit_degraded", snap, false).is_ok() {
+                        if align_to(cfg, standby, "exit_degraded", snap, false)
+                            .await
+                            .is_ok()
+                        {
                             owner = standby.as_str().to_string();
                         }
                     } else if active != primary.as_str()
                         && network::group_complete_online(snap, primary, cfg.strict_dual_stack)
                     {
                         if (force || confirm_candidate(cfg, primary))
-                            && align_to(cfg, primary, "failback", snap, force).is_ok()
+                            && align_to(cfg, primary, "failback", snap, force)
+                                .await
+                                .is_ok()
                         {
                             owner = primary.as_str().to_string();
                         }
@@ -451,12 +458,12 @@ pub fn reconcile_align(cfg: &AppConfig, snap: &LiveSnapshot, force: bool) -> Res
                 if rescue_ready(primary)
                     && network::group_complete_online(snap, primary, cfg.strict_dual_stack)
                 {
-                    if align_to(cfg, primary, "rescue", snap, force).is_ok() {
+                    if align_to(cfg, primary, "rescue", snap, force).await.is_ok() {
                         owner = primary.as_str().to_string();
                     }
                 } else if rescue_ready(backup)
                     && network::group_complete_online(snap, backup, cfg.strict_dual_stack)
-                    && align_to(cfg, backup, "rescue", snap, force).is_ok()
+                    && align_to(cfg, backup, "rescue", snap, force).await.is_ok()
                 {
                     owner = backup.as_str().to_string();
                 } else {
@@ -472,7 +479,7 @@ pub fn reconcile_align(cfg: &AppConfig, snap: &LiveSnapshot, force: bool) -> Res
                 }
             }
         }
-        write_ipv6_owner(&owner);
+        write_ipv6_owner(&owner).await;
         return Ok(());
     }
 
@@ -484,7 +491,7 @@ pub fn reconcile_align(cfg: &AppConfig, snap: &LiveSnapshot, force: bool) -> Res
             "reconcile",
             &format!("ipv4={s4} ipv6={s6}: only one family has a default route; leaving it alone"),
         );
-        write_ipv6_owner(&owner);
+        write_ipv6_owner(&owner).await;
         return Ok(());
     }
 
@@ -503,7 +510,10 @@ pub fn reconcile_align(cfg: &AppConfig, snap: &LiveSnapshot, force: bool) -> Res
                 chosen.as_str()
             ),
         );
-        if align_to(cfg, chosen, "split_repair", snap, force).is_ok() {
+        if align_to(cfg, chosen, "split_repair", snap, force)
+            .await
+            .is_ok()
+        {
             owner = chosen.as_str().to_string();
         }
     } else {
@@ -512,12 +522,12 @@ pub fn reconcile_align(cfg: &AppConfig, snap: &LiveSnapshot, force: bool) -> Res
             &format!("IPv4/IPv6 split (ipv4={s4} ipv6={s6}) and no complete dual-stack exit is available"),
         );
     }
-    write_ipv6_owner(&owner);
+    write_ipv6_owner(&owner).await;
     Ok(())
 }
 
 /// `reconcile_body`: one serialised evaluation.
-pub fn reconcile_body(cfg: &AppConfig, snap: &LiveSnapshot, force: bool) -> Result<()> {
+pub async fn reconcile_body(cfg: &AppConfig, snap: &LiveSnapshot, force: bool) -> Result<()> {
     // Global kill switch: when disabled the plugin must not touch routes,
     // health state or UCI policy at all. This is the single decision point
     // shared by watchdog, hotplug, align and apply paths, so one check here
@@ -538,8 +548,8 @@ pub fn reconcile_body(cfg: &AppConfig, snap: &LiveSnapshot, force: bool) -> Resu
     // rescue back to it. Re-read the snapshot when the policy actually
     // changed, so this pass judges the live state instead of the parked one.
     let reopened;
-    let snap = if repair_primary_policy(cfg, snap) {
-        reopened = network::read_live_state();
+    let snap = if repair_primary_policy(cfg, snap).await {
+        reopened = network::read_live_state().await;
         &reopened
     } else {
         snap
@@ -547,7 +557,7 @@ pub fn reconcile_body(cfg: &AppConfig, snap: &LiveSnapshot, force: bool) -> Resu
 
     if cfg.health_check {
         let forced = force || state::state_get("health_force") == "1";
-        crate::health::refresh_health(snap, cfg, forced);
+        crate::health::refresh_health(snap, cfg, forced).await;
         if forced {
             let _ = state::state_write(&[("health_force", "0")]);
         }
@@ -555,7 +565,7 @@ pub fn reconcile_body(cfg: &AppConfig, snap: &LiveSnapshot, force: bool) -> Resu
 
     remember_routes(snap);
     transaction::maintain_warm_routes(cfg.mode, snap, cfg);
-    reconcile_align(cfg, snap, force)?;
+    reconcile_align(cfg, snap, force).await?;
     transaction::reap_orphan_routes();
     Ok(())
 }

@@ -323,7 +323,7 @@ pub fn verify_commit(
 /// probe: that is a group whose interface has not been discovered (the boot
 /// case in issue #4), and treating it as online let a rescue commit nothing
 /// while parking the working exit. Callers get `no_usable_family` instead.
-pub fn verify_group_online(
+pub async fn verify_group_online(
     snap: &LiveSnapshot,
     cfg: &AppConfig,
     g: Group,
@@ -343,7 +343,8 @@ pub fn verify_group_online(
             cfg.probe_timeout,
             &cfg.probe_targets,
             &cfg.probe_targets6,
-        );
+        )
+        .await;
         if !verdict.is_up() {
             if fam == Family::V6 && !cfg.strict_dual_stack {
                 log::log_warn(
@@ -503,7 +504,12 @@ pub fn rollback_family(fam: Family, previous: Group, target: Group, snap: &LiveS
 /// not exist yet. Parking in that state removes the only working default
 /// route while installing nothing, and the parked `defaultroute=0` survives
 /// in UCI - the WAN then never recovers on its own.
-pub fn apply_group_holes(_mode: Mode, snap: &LiveSnapshot, cfg: &AppConfig, g: Group) -> bool {
+pub async fn apply_group_holes(
+    _mode: Mode,
+    snap: &LiveSnapshot,
+    cfg: &AppConfig,
+    g: Group,
+) -> bool {
     // A UCI section alone is not an exit. fm350 with `enabled=0` leaves its
     // modem/USB sections in /etc/config/network with no device, no address
     // and no route; treating that as "capable" let a rescue park the only
@@ -546,7 +552,8 @@ pub fn apply_group_holes(_mode: Mode, snap: &LiveSnapshot, cfg: &AppConfig, g: G
         }
         let sec = snap.group_sec(standby, fam).to_string();
         if !sec.is_empty() {
-            let _ = uci::uci_set_commit("network", &format!("network.{sec}.defaultroute"), "0");
+            let _ =
+                uci::uci_set_commit("network", &format!("network.{sec}.defaultroute"), "0").await;
         }
         if let Some(line) = snap.group_route(standby, fam) {
             let _ = route_del(
@@ -625,13 +632,13 @@ pub fn network_option_setline(section: &str, option: &str, value: &str) -> Optio
 /// `uci batch` invocation; on any batch failure fall back to per-line
 /// `uci_exec` so a BusyBox without `batch` still works. Returns Err when a
 /// write could not be applied at all (the caller fails the transaction).
-pub fn apply_uci_lines(lines: &[String], config: &str) -> Result<()> {
+pub async fn apply_uci_lines(lines: &[String], config: &str) -> Result<()> {
     if lines.is_empty() {
         return Ok(());
     }
     let mut batch: Vec<String> = lines.to_vec();
     batch.push(format!("commit {config}"));
-    if uci::uci_exec_batch(&batch).is_ok() {
+    if uci::uci_exec_batch(&batch).await.is_ok() {
         return Ok(());
     }
     // Fallback: one fork per line, then the commit.
@@ -643,16 +650,16 @@ pub fn apply_uci_lines(lines: &[String], config: &str) -> Result<()> {
         if key.is_empty() {
             continue;
         }
-        uci::uci_exec(&["-q", "set", &format!("{key}={value}")])?;
+        uci::uci_exec(&["-q", "set", &format!("{key}={value}")]).await?;
     }
-    uci::uci_exec(&["-q", "commit", config])
+    uci::uci_exec(&["-q", "commit", config]).await
 }
 
 /// `apply_policy <mode>`: persist the priority plan of one mode - writes both
 /// families of both groups, never touches IPv6 of a standby in a way that
 /// disables it, and keeps IPv6 auto=1 everywhere. All changed options land in
 /// ONE `uci batch` call.
-pub fn apply_policy(mode: Mode, snap: &LiveSnapshot) -> Result<()> {
+pub async fn apply_policy(mode: Mode, snap: &LiveSnapshot) -> Result<()> {
     // Callers with a loaded config check `enabled` first; this guard also
     // protects the first-install `apply` path, which has no config object.
     // A missing option means enabled (legacy installs), so only an explicit
@@ -686,26 +693,31 @@ pub fn apply_policy(mode: Mode, snap: &LiveSnapshot) -> Result<()> {
             }
         }
     }
-    apply_uci_lines(&lines, "network")?;
+    apply_uci_lines(&lines, "network").await?;
 
     let current_mode = uci::uci_get("h5000m_netmode.settings.mode");
-    if current_mode != mode.as_str()
-        && uci::uci_set_commit(
+    if current_mode != mode.as_str() {
+        let set_result = uci::uci_set_commit(
             "h5000m_netmode",
             "h5000m_netmode.settings.mode",
             mode.as_str(),
         )
-        .is_err()
-        && uci::uci_exec(&["-q", "get", "h5000m_netmode.settings"]).is_err()
-    {
-        // settings section may be missing on a fresh install; recreate it.
-        let _ = uci::uci_exec(&["-q", "set", "h5000m_netmode.settings=settings"]);
-        let _ = uci::uci_exec(&[
-            "-q",
-            "set",
-            &format!("h5000m_netmode.settings.mode={}", mode.as_str()),
-        ]);
-        let _ = uci::uci_exec(&["-q", "commit", "h5000m_netmode"]);
+        .await;
+        if set_result.is_err()
+            && uci::uci_exec(&["-q", "get", "h5000m_netmode.settings"])
+                .await
+                .is_err()
+        {
+            // settings section may be missing on a fresh install; recreate it.
+            let _ = uci::uci_exec(&["-q", "set", "h5000m_netmode.settings=settings"]).await;
+            let _ = uci::uci_exec(&[
+                "-q",
+                "set",
+                &format!("h5000m_netmode.settings.mode={}", mode.as_str()),
+            ])
+            .await;
+            let _ = uci::uci_exec(&["-q", "commit", "h5000m_netmode"]).await;
+        }
     }
 
     // Vendor integration: the MT5700M manager keeps its own copy of the modem
@@ -719,9 +731,10 @@ pub fn apply_policy(mode: Mode, snap: &LiveSnapshot) -> Result<()> {
                 "set",
                 &format!("mt5700m.connection.metric={expected}"),
             ])
+            .await
             .is_ok()
         {
-            let _ = uci::uci_exec(&["-q", "commit", "mt5700m"]);
+            let _ = uci::uci_exec(&["-q", "commit", "mt5700m"]).await;
         }
     }
     Ok(())
@@ -763,8 +776,12 @@ mod tests {
     fn a_group_without_a_section_is_not_online() {
         let cfg = AppConfig::default();
         let snap = LiveSnapshot::default();
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
         assert_eq!(
-            verify_group_online(&snap, &cfg, Group::Modem).unwrap_err(),
+            rt.block_on(verify_group_online(&snap, &cfg, Group::Modem))
+                .unwrap_err(),
             "no_usable_family"
         );
     }
@@ -773,11 +790,9 @@ mod tests {
     fn a_group_without_a_section_never_parks_the_standby() {
         let cfg = AppConfig::default();
         let snap = LiveSnapshot::default();
-        assert!(!apply_group_holes(
-            Mode::WanFirst,
-            &snap,
-            &cfg,
-            Group::Modem
-        ));
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        assert!(!rt.block_on(apply_group_holes(Mode::WanFirst, &snap, &cfg, Group::Modem)));
     }
 }

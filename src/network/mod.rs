@@ -271,7 +271,7 @@ fn read_section_state(section: &str) -> SectionState {
     // up/available/pending come from netifd through one bounded ubus query.
     // The query is memoised per process by the caller (snapshot lifetime).
     if st.present {
-        if let Some(json) = command::ubus_section_status(section) {
+        if let Some(Some(json)) = command::ubus_section_status_cached(section) {
             st.available = json_bool(&json, "available");
             st.pending = json_bool(&json, "pending");
             st.up = json_bool(&json, "up");
@@ -337,7 +337,12 @@ fn json_field(json: &str, key: &str) -> Option<String> {
 /// Build the live snapshot. Each call re-reads the kernel and daemon views
 /// exactly once (snapshot-scoped caches are dropped up front) and then derives
 /// every routing field from them.
-pub fn read_live_state() -> LiveSnapshot {
+///
+/// All present interface sections are queried from netifd in parallel as
+/// Tokio tasks before the section states are assembled. Previously the four
+/// `ubus call` forks ran back-to-back, adding their process spawn latency to
+/// every snapshot (watchdog tick, hotplug event, switch wait, status page).
+pub async fn read_live_state() -> LiveSnapshot {
     begin_snapshot();
     let mut snap = LiveSnapshot::default();
     let settings = uci::settings_section();
@@ -403,6 +408,28 @@ pub fn read_live_state() -> LiveSnapshot {
         .first()
         .cloned()
         .unwrap_or_else(|| uci::section_device_raw(&snap.modem4_sec));
+
+    // Query every present section from netifd concurrently; the memoised
+    // answers are then consumed by read_section_state below and by the status
+    // DNS pass without any further forks.
+    let mut sections: Vec<String> = Vec::new();
+    for sec in [
+        &snap.wan4_sec,
+        &snap.wan6_sec,
+        &snap.modem4_sec,
+        &snap.modem6_sec,
+    ] {
+        if !sec.is_empty() && !sections.contains(sec) {
+            sections.push(sec.clone());
+        }
+    }
+    let mut set = tokio::task::JoinSet::new();
+    for sec in sections {
+        set.spawn(async move {
+            let _ = command::ubus_section_status(&sec).await;
+        });
+    }
+    while set.join_next().await.is_some() {}
 
     snap.wan = read_section_state(&snap.wan4_sec);
     snap.wan6 = read_section_state(&snap.wan6_sec);

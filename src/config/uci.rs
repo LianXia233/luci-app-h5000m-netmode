@@ -343,9 +343,10 @@ fn uci_bin() -> String {
 /// forever. The previous implementation used `output()` with no bound at all,
 /// which contradicts what this function promises. Every write also drops the
 /// parse cache so our own reads never serve the pre-write document.
-pub fn uci_exec(args: &[&str]) -> Result<()> {
+pub async fn uci_exec(args: &[&str]) -> Result<()> {
     let joined = args.join(" ");
     let rc = crate::system::command::run_bounded(&uci_bin(), args, bounded_timeout())
+        .await
         .map(|_| ())
         .map_err(|e| crate::types::Error::system(format!("uci {joined} failed: {e}")));
     invalidate_cache();
@@ -358,7 +359,7 @@ pub fn uci_exec(args: &[&str]) -> Result<()> {
 ///
 /// `lines` are full uci commands WITHOUT the leading `uci`, e.g.
 /// `"set network.wan.metric=50"`, `"commit network"`.
-pub fn uci_exec_batch(lines: &[String]) -> Result<()> {
+pub async fn uci_exec_batch(lines: &[String]) -> Result<()> {
     if lines.is_empty() {
         return Ok(());
     }
@@ -369,6 +370,7 @@ pub fn uci_exec_batch(lines: &[String]) -> Result<()> {
         script.as_bytes(),
         bounded_timeout(),
     )
+    .await
     .map(|_| ())
     .map_err(|e| crate::types::Error::system(format!("uci batch failed: {e}")));
     invalidate_cache();
@@ -376,9 +378,9 @@ pub fn uci_exec_batch(lines: &[String]) -> Result<()> {
 }
 
 /// `uci -q set <key>=<value>` + `uci -q commit <config>` with bounded timeout.
-pub fn uci_set_commit(cfg: &str, key: &str, value: &str) -> Result<()> {
-    uci_exec(&["-q", "set", &format!("{key}={value}")])?;
-    uci_exec(&["-q", "commit", cfg])
+pub async fn uci_set_commit(cfg: &str, key: &str, value: &str) -> Result<()> {
+    uci_exec(&["-q", "set", &format!("{key}={value}")]).await?;
+    uci_exec(&["-q", "commit", cfg]).await
 }
 
 /// Is the `uci` binary present at all (a missing uci means config cannot be

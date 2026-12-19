@@ -185,7 +185,7 @@ fn superseded(my_gen: Option<u32>) -> bool {
 
 /// `prepare_group <group> <target_mode>`: align the target's own config with
 /// the plan and bring it up if it is not, without tearing anything down.
-pub fn prepare_group(g: Group, mode: Mode, snap: &LiveSnapshot) {
+pub async fn prepare_group(g: Group, mode: Mode, snap: &LiveSnapshot) {
     let mut lines: Vec<String> = Vec::new();
     for fam in Family::ALL {
         let sec = snap.group_sec(g, fam);
@@ -205,7 +205,7 @@ pub fn prepare_group(g: Group, mode: Mode, snap: &LiveSnapshot) {
             }
         }
     }
-    let _ = transaction::apply_uci_lines(&lines, "network");
+    let _ = transaction::apply_uci_lines(&lines, "network").await;
 
     for fam in Family::ALL {
         let sec = snap.group_sec(g, fam);
@@ -218,7 +218,7 @@ pub fn prepare_group(g: Group, mode: Mode, snap: &LiveSnapshot) {
         let st = snap.group_state(g, fam);
         if !st.up || st.devs.is_empty() {
             log::log_info("switch", &format!("bringing the target interface {sec} up"));
-            let _ = command::ifup_section(sec);
+            let _ = command::ifup_section(sec).await;
         }
     }
     transaction::warm_group_route(mode, snap, g);
@@ -241,7 +241,7 @@ pub fn prepare_group(g: Group, mode: Mode, snap: &LiveSnapshot) {
 /// note on `NONSTRICT_NOADDR_WAIT_CAP`), and strict=0 must not block the
 /// switch on it. With `strict_dual_stack=1` the full configured window
 /// applies, as does any family that holds an address.
-pub fn wait_group_family(
+pub async fn wait_group_family(
     g: Group,
     fam: Family,
     limit: u32,
@@ -257,7 +257,7 @@ pub fn wait_group_family(
         if network::group_family_ready(snap, g, fam) {
             // Success: refresh the whole snapshot so the caller probes and
             // commits against the live section state, not the pre-wait view.
-            *snap = network::read_live_state();
+            *snap = network::read_live_state().await;
             return true;
         }
         if superseded(my_gen) {
@@ -281,13 +281,13 @@ pub fn wait_group_family(
             let sec = snap.group_sec(g, fam);
             if !sec.is_empty() {
                 log::log_info("switch", &format!("retrying ifup {sec}"));
-                let _ = command::ifup_section(sec);
+                let _ = command::ifup_section(sec).await;
                 // The ifup can publish a new l3_device / up state: re-read the
                 // full snapshot (ubus included) before continuing to poll.
-                *snap = network::read_live_state();
+                *snap = network::read_live_state().await;
             }
         }
-        if !budget::bounded_sleep(1) {
+        if !budget::bounded_sleep(1).await {
             return false;
         }
         waited += 1;
@@ -313,7 +313,7 @@ pub fn wait_group_family(
 /// success and `Superseded` when a newer request replaced this one before any
 /// route write; failures return `Err` after the rollback.
 #[allow(clippy::too_many_arguments)]
-pub fn switch_run(
+pub async fn switch_run(
     cfg: &AppConfig,
     target_mode: Mode,
     kind: &str,
@@ -360,7 +360,7 @@ pub fn switch_run(
                 target_mode.as_str()
             ),
         );
-        crate::health::refresh_health(snap, cfg, true);
+        crate::health::refresh_health(snap, cfg, true).await;
         return Ok(SwitchOutcome::Committed);
     }
 
@@ -384,7 +384,7 @@ pub fn switch_run(
         SmState::Preparing,
         &format!("preparing target {target} (mode={})", target_mode.as_str()),
     );
-    prepare_group(target, target_mode, snap);
+    prepare_group(target, target_mode, snap).await;
 
     // A family the target has no interface section for is simply not part of
     // the switch (group_family_required is capability-based), so there is no
@@ -405,7 +405,9 @@ pub fn switch_run(
                 cfg.strict_dual_stack,
                 snap,
                 my_gen,
-            ) {
+            )
+            .await
+            {
                 log::log_info(
                     "switch",
                     &format!(
@@ -431,7 +433,9 @@ pub fn switch_run(
                 cfg.strict_dual_stack,
                 snap,
                 my_gen,
-            ) {
+            )
+            .await
+            {
                 log::log_info(
                     "switch",
                     &format!(
@@ -470,7 +474,8 @@ pub fn switch_run(
                 cfg.probe_timeout,
                 &cfg.probe_targets,
                 &cfg.probe_targets6,
-            );
+            )
+            .await;
             if v.is_up() {
                 log::log_info("switch", "IPv4 connectivity OK");
             } else {
@@ -493,7 +498,8 @@ pub fn switch_run(
                 cfg.probe_timeout,
                 &cfg.probe_targets,
                 &cfg.probe_targets6,
-            );
+            )
+            .await;
             if v.is_up() {
                 log::log_info("switch", "IPv6 connectivity OK");
             } else if cfg.strict_dual_stack {
@@ -513,7 +519,9 @@ pub fn switch_run(
                 snap.group_devs(target, Family::V4),
                 &gw,
                 cfg.probe_timeout,
-            ) {
+            )
+            .await
+            {
                 failure = Some("ipv4_gateway_unreachable".into());
             }
         }
@@ -528,7 +536,7 @@ pub fn switch_run(
             SmState::Switching,
             &format!("switching default routes to {target}"),
         );
-        if transaction::apply_policy(target_mode, snap).is_ok() {
+        if transaction::apply_policy(target_mode, snap).await.is_ok() {
             plan_written = true;
         } else {
             failure = Some("policy_write_failed".into());
@@ -558,7 +566,7 @@ pub fn switch_run(
     }
     if failure.is_none()
         && !superseded_flag
-        && !transaction::apply_group_holes(target_mode, snap, cfg, target)
+        && !transaction::apply_group_holes(target_mode, snap, cfg, target).await
     {
         failure = Some("hole_parking_failed".into());
     }
@@ -571,7 +579,7 @@ pub fn switch_run(
         // it was pre-surgery (the same frozen-state trap S1 fixed in the WAIT
         // phase). Refresh once so the whole verify pass judges the committed
         // state, not the pre-switch one.
-        *snap = network::read_live_state();
+        *snap = network::read_live_state().await;
         // verify_commit: ipv6_* failures degrade to warnings under
         // strict_dual_stack=0 so a committed IPv4 exit is never rolled back.
         if let Err(r) = transaction::verify_commit(snap, target, cfg) {
@@ -585,12 +593,15 @@ pub fn switch_run(
                 cfg.switch_settle
             };
             if settle > 0 && budget::budget_left() {
-                budget::bounded_sleep(settle);
+                budget::bounded_sleep(settle).await;
             }
-            let fresh = network::read_live_state();
+            let fresh = network::read_live_state().await;
             if let Err(r) = transaction::verify_commit(&fresh, target, cfg) {
                 failure = Some(r);
-            } else if verify_group_online_after_settle(&fresh, cfg, target).is_err() {
+            } else if verify_group_online_after_settle(&fresh, cfg, target)
+                .await
+                .is_err()
+            {
                 failure = Some(DEFAULT_VERIFY_REASON.to_string());
             } else {
                 *snap = fresh;
@@ -622,8 +633,8 @@ pub fn switch_run(
             "",
             &format!("{kind} committed: {previous} -> {target} in {elapsed}"),
         );
-        crate::health::refresh_health(snap, cfg, true);
-        command::vendor_sync();
+        crate::health::refresh_health(snap, cfg, true).await;
+        command::vendor_sync().await;
         return Ok(SwitchOutcome::Committed);
     }
 
@@ -635,7 +646,7 @@ pub fn switch_run(
     log::log_info("switch", &format!("{kind} failed: {failure}"));
     // Undo only what the switch actually changed.
     if plan_written {
-        let _ = transaction::apply_policy(previous_mode, snap);
+        let _ = transaction::apply_policy(previous_mode, snap).await;
     }
     if let Some(prev) = previous_group {
         if prev != target {
@@ -656,7 +667,7 @@ pub fn switch_run(
         &failure,
         &format!("{kind} failed: {failure}; rolled back to {previous}"),
     );
-    crate::health::refresh_health(snap, cfg, true);
+    crate::health::refresh_health(snap, cfg, true).await;
     Err(crate::types::Error::switch(failure))
 }
 
@@ -677,7 +688,11 @@ fn superseded_check(my_gen: Option<u32>, flag: &mut bool) -> bool {
 }
 
 /// The post-settle online check uses the (fresh) snapshot's reachability.
-fn verify_group_online_after_settle(snap: &LiveSnapshot, cfg: &AppConfig, g: Group) -> Result<()> {
+async fn verify_group_online_after_settle(
+    snap: &LiveSnapshot,
+    cfg: &AppConfig,
+    g: Group,
+) -> Result<()> {
     let mut probed_families = 0u32;
     for fam in Family::ALL {
         if !network::group_family_capable(snap, g, fam) {
@@ -693,7 +708,8 @@ fn verify_group_online_after_settle(snap: &LiveSnapshot, cfg: &AppConfig, g: Gro
             cfg.probe_timeout,
             &cfg.probe_targets,
             &cfg.probe_targets6,
-        );
+        )
+        .await;
         if !v.is_up() {
             if fam == Family::V6 && !cfg.strict_dual_stack {
                 log::log_warn(

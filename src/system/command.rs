@@ -1,4 +1,4 @@
-//! Bounded external-command wrapper.
+//! Bounded external-command wrapper (Tokio).
 //!
 //! The Rust core performs all reads in-process; a small set of OpenWrt-native
 //! operations still requires its own binaries and is wrapped here with a hard
@@ -9,116 +9,109 @@
 //!   * `uci`  – mutations only (see config/uci.rs);
 //!   * `mt5700m-manager sync` – post-commit vendor integration.
 //!
+//! Every child is driven through `tokio::process` with `kill_on_drop` and
+//! `tokio::time::timeout`: the old wrapper polled `try_wait` every 20 ms and
+//! read the pipe through a non-blocking fd, which both burned a scheduler slot
+//! per call and added up to one poll interval to every `ubus` fork. Here the
+//! runtime parks the task until the child exits or the deadline fires, and a
+//! whole snapshot can ask all four sections in parallel.
+//!
 //! No business module ever invokes a subprocess directly.
 
 use std::collections::BTreeMap;
-use std::io::Write;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::Mutex;
 use std::time::Duration;
+
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::process::Command;
 
 use crate::types::{Error, Result};
 
 /// Run a command with a hard timeout. Returns stdout on rc 0, Err otherwise.
-pub fn run_bounded(program: &str, args: &[&str], timeout: Duration) -> Result<String> {
-    let mut child = Command::new(program)
-        .args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|e| Error::system(format!("spawn {program}: {e}")))?;
-    run_bounded_child(program, &mut child, timeout)
+pub async fn run_bounded(program: &str, args: &[&str], timeout: Duration) -> Result<String> {
+    run_bounded_impl(program, args, None, timeout).await
 }
 
 /// `run_bounded` with the given bytes on the child's stdin (used by
 /// `uci batch`, which reads its commands one per line from stdin).
-pub fn run_bounded_stdin(
+pub async fn run_bounded_stdin(
     program: &str,
     args: &[&str],
     input: &[u8],
     timeout: Duration,
 ) -> Result<String> {
-    let mut child = Command::new(program)
-        .args(args)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|e| Error::system(format!("spawn {program}: {e}")))?;
-    if let Some(mut si) = child.stdin.take() {
-        // A wedged child that never reads must not park the caller: write in
-        // non-blocking fashion is overkill for a <1 KiB script (it fits the
-        // pipe buffer), so a plain write + drop is bounded by the pipe size.
-        let _ = si.write_all(input);
-    }
-    run_bounded_child(program, &mut child, timeout)
+    run_bounded_impl(program, args, Some(input), timeout).await
 }
 
-fn run_bounded_child(
+async fn run_bounded_impl(
     program: &str,
-    child: &mut std::process::Child,
+    args: &[&str],
+    input: Option<&[u8]>,
     timeout: Duration,
 ) -> Result<String> {
-    // Make the stdout pipe non-blocking so the read loop below can respect the
-    // deadline without a separate reader thread.
-    if let Some(so) = child.stdout.as_ref() {
-        use std::os::fd::AsRawFd;
-        let fd = so.as_raw_fd();
-        set_nonblocking(fd, true);
+    let mut cmd = Command::new(program);
+    cmd.args(args)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .stdin(if input.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        });
+    // A timed-out child is killed when its handle is dropped; the explicit
+    // start_kill + wait on the timeout branch below also reaps it.
+    cmd.kill_on_drop(true);
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| Error::system(format!("spawn {program}: {e}")))?;
+
+    if let Some(data) = input {
+        if let Some(mut si) = child.stdin.take() {
+            let data = data.to_vec();
+            // Write on a task so a full pipe cannot deadlock the wait below
+            // (a `uci batch` script is a few hundred bytes, but the bound is
+            // still correct for arbitrary input).
+            tokio::spawn(async move {
+                let _ = si.write_all(&data).await;
+                let _ = si.shutdown().await;
+            });
+        }
     }
 
-    let deadline = std::time::Instant::now() + timeout;
-    let mut stdout = Vec::new();
-    loop {
-        match child.try_wait() {
-            Ok(Some(status)) => {
-                // The child is gone but its output can still sit in the pipe
-                // buffer: judging the result before draining it loses the tail
-                // of a fast command (a ubus status, say) and makes callers see
-                // an empty answer for no reason. Switch the pipe back to
-                // blocking - the write end is closed now, so this cannot hang.
-                if let Some(mut so) = child.stdout.take() {
-                    use std::io::Read;
-                    use std::os::fd::AsRawFd;
-                    set_nonblocking(so.as_raw_fd(), false);
-                    let mut rest = Vec::new();
-                    // Whatever the read reports, `rest` holds what was still
-                    // in the pipe, and that is all this wrapper cares about.
-                    let _ = so.read_to_end(&mut rest);
-                    stdout.extend_from_slice(&rest);
-                }
-                if status.success() {
-                    return Ok(String::from_utf8_lossy(&stdout).into_owned());
-                }
-                return Err(Error::system(format!(
+    let mut stdout = child
+        .stdout
+        .take()
+        .ok_or_else(|| Error::system(format!("spawn {program}: no stdout pipe")))?;
+    let mut out_buf = Vec::new();
+    let outcome = {
+        let io = async {
+            let (status, read) = tokio::join!(child.wait(), stdout.read_to_end(&mut out_buf));
+            (status, read)
+        };
+        tokio::time::timeout(timeout, io).await
+    };
+    match outcome {
+        Ok((Ok(status), Ok(_))) => {
+            if status.success() {
+                Ok(String::from_utf8_lossy(&out_buf).into_owned())
+            } else {
+                Err(Error::system(format!(
                     "{program} rc={}",
                     status.code().unwrap_or(-1)
-                )));
-            }
-            Ok(None) => {}
-            Err(e) => return Err(Error::system(format!("wait {program}: {e}"))),
-        }
-        // Read whatever is available without blocking forever.
-        if let Some(so) = child.stdout.as_mut() {
-            use std::io::Read;
-            let mut buf = [0u8; 4096];
-            match so.read(&mut buf) {
-                Ok(0) => {}
-                Ok(n) => stdout.extend_from_slice(&buf[..n]),
-                Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {}
-                Err(e) => return Err(Error::system(format!("read {program}: {e}"))),
+                )))
             }
         }
-        if std::time::Instant::now() >= deadline {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Err(Error::system(format!(
+        Ok((Ok(_), Err(e))) => Err(Error::system(format!("read {program}: {e}"))),
+        Ok((Err(e), _)) => Err(Error::system(format!("wait {program}: {e}"))),
+        Err(_) => {
+            let _ = child.start_kill();
+            let _ = child.wait().await;
+            Err(Error::system(format!(
                 "{program} timed out after {}s",
                 timeout.as_secs()
-            )));
+            )))
         }
-        std::thread::sleep(Duration::from_millis(20));
     }
 }
 
@@ -144,19 +137,25 @@ pub fn invalidate_ubus_cache() {
     }
 }
 
-/// Flip O_NONBLOCK on a pipe fd.
-fn set_nonblocking(fd: i32, on: bool) {
-    let flags = unsafe { libc::fcntl(fd, libc::F_GETFL) };
-    if flags < 0 {
-        return;
+/// Insert one pre-fetched answer (used by the parallel snapshot prefetch).
+pub fn cache_ubus_section(sec: &str, value: Option<String>) {
+    match ubus_cache().lock() {
+        Ok(mut g) => {
+            g.insert(sec.to_string(), value);
+        }
+        Err(e) => {
+            e.into_inner().insert(sec.to_string(), value);
+        }
     }
-    let next = if on {
-        flags | libc::O_NONBLOCK
-    } else {
-        flags & !libc::O_NONBLOCK
-    };
-    unsafe {
-        libc::fcntl(fd, libc::F_SETFL, next);
+}
+
+/// Read a memoised answer without spawning anything. `None` when the section
+/// has not been queried in this snapshot yet, `Some(None)` when `ubus` failed
+/// and the failure itself was memoised.
+pub fn ubus_section_status_cached(sec: &str) -> Option<Option<String>> {
+    match ubus_cache().lock() {
+        Ok(g) => g.get(sec).cloned(),
+        Err(e) => e.into_inner().get(sec).cloned(),
     }
 }
 
@@ -178,8 +177,8 @@ fn json_escape(s: &str) -> String {
 }
 
 /// `run_bounded` with the default 5s bound.
-pub fn run_bounded_default(program: &str, args: &[&str]) -> Result<String> {
-    run_bounded(program, args, Duration::from_secs(5))
+pub async fn run_bounded_default(program: &str, args: &[&str]) -> Result<String> {
+    run_bounded(program, args, Duration::from_secs(5)).await
 }
 
 /// Resolve one helper binary without assuming a single layout.
@@ -247,45 +246,46 @@ fn ifup_bin() -> String {
 /// `ubus call network.interface.<sec> status` with a 1s connect-timeout hint.
 /// Returns None on any failure (the caller decides the fallback). Memoised
 /// for the lifetime of one snapshot (see `invalidate_ubus_cache`).
-pub fn ubus_section_status(sec: &str) -> Option<String> {
-    if let Ok(map) = ubus_cache().lock() {
-        if let Some(v) = map.get(sec) {
-            return v.clone();
-        }
+pub async fn ubus_section_status(sec: &str) -> Option<String> {
+    if let Some(v) = ubus_section_status_cached(sec) {
+        return v;
     }
     let v = run_bounded_default(
         &ubus_bin(),
         &["call", &format!("network.interface.{sec}"), "status"],
     )
+    .await
     .ok();
-    if let Ok(mut map) = ubus_cache().lock() {
-        map.insert(sec.to_string(), v.clone());
-    }
+    cache_ubus_section(sec, v.clone());
     v
 }
 
 /// `ubus call network.wireless status`.
-pub fn ubus_wireless_status() -> Option<String> {
-    run_bounded_default(&ubus_bin(), &["call", "network.wireless", "status"]).ok()
+pub async fn ubus_wireless_status() -> Option<String> {
+    run_bounded_default(&ubus_bin(), &["call", "network.wireless", "status"])
+        .await
+        .ok()
 }
 
 /// `ubus call iwinfo assoclist {"device": "<dev>"}`.
-pub fn ubus_iwinfo_assoclist(dev: &str) -> Option<String> {
+pub async fn ubus_iwinfo_assoclist(dev: &str) -> Option<String> {
     let payload = format!("{{\"device\":\"{}\"}}", json_escape(dev));
-    run_bounded_default(&ubus_bin(), &["call", "iwinfo", "assoclist", &payload]).ok()
+    run_bounded_default(&ubus_bin(), &["call", "iwinfo", "assoclist", &payload])
+        .await
+        .ok()
 }
 
 /// `ifup <sec>` – bounded; never blocks a switch beyond the timeout.
-pub fn ifup_section(sec: &str) -> Result<()> {
-    run_bounded_default(&ifup_bin(), &[sec]).map(|_| ())
+pub async fn ifup_section(sec: &str) -> Result<()> {
+    run_bounded_default(&ifup_bin(), &[sec]).await.map(|_| ())
 }
 
 /// `mt5700m-manager sync` (vendor integration after a committed switch).
-pub fn vendor_sync() {
+pub async fn vendor_sync() {
     if !std::path::Path::new("/usr/sbin/mt5700m-manager").exists() {
         return;
     }
-    match run_bounded_default("mt5700m-manager", &["sync"]) {
+    match run_bounded_default("mt5700m-manager", &["sync"]).await {
         Ok(_) => {}
         Err(e) => {
             crate::system::log::log_warn("vendor", &format!("mt5700m-manager sync failed: {e}"))

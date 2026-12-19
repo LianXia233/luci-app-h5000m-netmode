@@ -182,7 +182,7 @@ make package/luci-app-h5000m-netmode/compile V=s
 
 ### 后端（Rust）
 
-后端是 Rust crate，构建产物为 aarch64 musl 静态 ELF，随包安装到 `root/usr/sbin`：
+后端是 Rust crate（Tokio current-thread 运行时，外部命令、ubus 查询与 ICMP/TCP 探针全部异步并发），构建产物为 aarch64 musl 静态 ELF，随包安装到 `root/usr/sbin`：
 
 ```sh
 # 交叉编译并用产物覆盖 root/usr/sbin（发布构建会自动执行这一步）

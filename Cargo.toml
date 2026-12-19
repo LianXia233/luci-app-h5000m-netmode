@@ -2,15 +2,25 @@
 name = "h5000m-netmode"
 version = "1.9.1"
 edition = "2021"
-rust-version = "1.70"
+rust-version = "1.85"
 description = "Rust backend for the H5000M dual-WAN primary/backup switch (LuCI frontend unchanged)"
 license = "Apache-2.0"
 
-# OpenWrt-friendly: one small static ELF, no async runtime, no TLS stack.
-# The only dependency is `libc` (a pure-Rust crate of FFI declarations); it adds
-# no shared objects and links statically against musl.
+# OpenWrt-friendly: one static musl ELF, no TLS stack. The Tokio runtime is
+# compiled in current-thread mode (`rt`, no `rt-multi-thread`); probes and
+# command execution are async so one process can fan out without a thread per
+# target, and the binary still links statically with no shared objects.
 [dependencies]
 libc = "0.2"
+tokio = { version = "1", default-features = false, features = [
+    "rt",
+    "time",
+    "process",
+    "sync",
+    "net",
+    "macros",
+    "io-util",
+] }
 
 [profile.release]
 opt-level = "s"

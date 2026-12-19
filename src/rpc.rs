@@ -124,7 +124,7 @@ fn spawn_worker(args: &[&str]) -> Result<()> {
 
 /// `cmd_set <mode> [--wait]` (see the shell version for the rc contract:
 /// 64 invalid, 3 queued-busy, 0 started).
-pub fn cmd_set(cfg: &AppConfig, target_mode: &str, wait_flag: &str) -> i32 {
+pub async fn cmd_set(cfg: &AppConfig, target_mode: &str, wait_flag: &str) -> i32 {
     let Some(mode) = Mode::parse(target_mode) else {
         eprintln!("invalid exit policy");
         return 64;
@@ -159,7 +159,7 @@ pub fn cmd_set(cfg: &AppConfig, target_mode: &str, wait_flag: &str) -> i32 {
     println!("mode={target_mode}");
 
     if wait_flag == "--wait" || std::env::var("H5000M_FOREGROUND").ok().as_deref() == Some("1") {
-        return cmd_switch_worker(cfg, target_mode, gen);
+        return cmd_switch_worker(cfg, target_mode, gen).await;
     }
     let _ = spawn_worker(&["switch-worker", target_mode, &gen.to_string()]);
     0
@@ -173,7 +173,7 @@ pub fn cmd_set(cfg: &AppConfig, target_mode: &str, wait_flag: &str) -> i32 {
 const SWITCH_LOCK_RETRY_ROUNDS: u32 = 3;
 
 /// `cmd_switch_worker <mode> <gen>`.
-pub fn cmd_switch_worker(cfg: &AppConfig, applied: &str, my_gen: u32) -> i32 {
+pub async fn cmd_switch_worker(cfg: &AppConfig, applied: &str, my_gen: u32) -> i32 {
     let Some(mode) = Mode::parse(applied) else {
         return 64;
     };
@@ -183,7 +183,7 @@ pub fn cmd_switch_worker(cfg: &AppConfig, applied: &str, my_gen: u32) -> i32 {
     // and an automatic pass must not starve it.
     let mut acquired = false;
     for _ in 0..SWITCH_LOCK_RETRY_ROUNDS {
-        if state::acquire_lock(cfg.switch_lock_wait) {
+        if state::acquire_lock_async(cfg.switch_lock_wait).await {
             acquired = true;
             break;
         }
@@ -225,7 +225,7 @@ pub fn cmd_switch_worker(cfg: &AppConfig, applied: &str, my_gen: u32) -> i32 {
     let mut applied = applied.to_string();
     let mut gen = my_gen;
     for _ in 0..3 {
-        let mut snap = network::read_live_state();
+        let mut snap = network::read_live_state().await;
         match crate::switch::switch_run(
             cfg,
             Mode::parse(&applied).unwrap_or(Mode::WanFirst),
@@ -233,7 +233,9 @@ pub fn cmd_switch_worker(cfg: &AppConfig, applied: &str, my_gen: u32) -> i32 {
             None,
             Some(gen),
             &mut snap,
-        ) {
+        )
+        .await
+        {
             Ok(crate::switch::SwitchOutcome::Committed) => rc = 0,
             Ok(crate::switch::SwitchOutcome::Superseded) => rc = 0,
             Err(_) => rc = 1,
@@ -263,14 +265,14 @@ pub fn cmd_switch_worker(cfg: &AppConfig, applied: &str, my_gen: u32) -> i32 {
     // (a forced round here used to probe all four families a second time
     // while the lock was still held - ~2x the wall time of every switch).
     let cfg = AppConfig::load();
-    let snap = network::read_live_state();
-    let _ = crate::reconcile::reconcile_body(&cfg, &snap, false);
+    let snap = network::read_live_state().await;
+    let _ = crate::reconcile::reconcile_body(&cfg, &snap, false).await;
     state::release_lock();
     rc
 }
 
 /// `cmd_align [--wait]`.
-pub fn cmd_align(cfg: &AppConfig, wait_flag: &str) -> i32 {
+pub async fn cmd_align(cfg: &AppConfig, wait_flag: &str) -> i32 {
     let gen: u32 = crate::types::num_or(&state::state_get("gen"), 0) + 1;
     let _ = state::state_write(&[
         ("gen", &gen.to_string()),
@@ -284,23 +286,23 @@ pub fn cmd_align(cfg: &AppConfig, wait_flag: &str) -> i32 {
     println!("state=started");
     println!("gen={gen}");
     if wait_flag == "--wait" || std::env::var("H5000M_FOREGROUND").ok().as_deref() == Some("1") {
-        return cmd_align_worker(cfg);
+        return cmd_align_worker(cfg).await;
     }
     let _ = spawn_worker(&["align-worker"]);
     0
 }
 
 /// `cmd_align_worker`.
-pub fn cmd_align_worker(cfg: &AppConfig) -> i32 {
-    if !state::acquire_lock(cfg.switch_lock_wait) {
+pub async fn cmd_align_worker(cfg: &AppConfig) -> i32 {
+    if !state::acquire_lock_async(cfg.switch_lock_wait).await {
         log::log_info(
             "reconcile",
             "align worker skipped: another writer holds the lock",
         );
         return 2;
     }
-    let snap = network::read_live_state();
-    let rc = crate::reconcile::reconcile_body(cfg, &snap, true);
+    let snap = network::read_live_state().await;
+    let rc = crate::reconcile::reconcile_body(cfg, &snap, true).await;
     state::release_lock();
     match rc {
         Ok(()) => 0,
@@ -331,7 +333,7 @@ const NOTIFY_LOCK_RETRY_S: u32 = 15;
 ///
 /// The merged decision always re-reads netifd, addresses and the FIB: no
 /// conclusion is drawn from the event records themselves.
-pub fn hotplug_notify(cfg: &AppConfig, section: &str, action: &str) {
+pub async fn hotplug_notify(cfg: &AppConfig, section: &str, action: &str) {
     // Suffix-append instead of `with_extension`: the state file may carry no
     // extension at all (the test seam names it plain `state`), where
     // `with_extension` would produce `state.state.debounce` instead of
@@ -372,22 +374,14 @@ pub fn hotplug_notify(cfg: &AppConfig, section: &str, action: &str) {
 
     let debounce = cfg.hotplug_debounce;
     if debounce > 0 {
-        std::thread::sleep(std::time::Duration::from_secs(debounce as u64));
+        tokio::time::sleep(std::time::Duration::from_secs(debounce as u64)).await;
     }
 
     // Bounded lock retry: the marker stays in place while we wait, so events
     // arriving during the contention window coalesce into THIS run instead
-    // of starting their own.
-    let mut got_lock = false;
-    let mut waited: u32 = 0;
-    while waited < NOTIFY_LOCK_RETRY_S {
-        if state::acquire_lock(1) {
-            got_lock = true;
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_secs(1));
-        waited += 1;
-    }
+    // of starting their own. The async lock polls at 100 ms and bounds the
+    // whole wait by NOTIFY_LOCK_RETRY_S.
+    let got_lock = state::acquire_lock_async(NOTIFY_LOCK_RETRY_S).await;
     // Remove the marker only now: any event that raced between removal and
     // the reconcile below starts its own full cycle instead of being lost,
     // and the reconcile reads the LIVE state, which includes it.
@@ -410,14 +404,14 @@ pub fn hotplug_notify(cfg: &AppConfig, section: &str, action: &str) {
         "modem" => Some(crate::types::Group::Modem),
         _ => None,
     };
-    let snap = network::read_live_state();
+    let snap = network::read_live_state().await;
     if let Some(g) = role_group {
         if cfg.health_check {
-            crate::health::refresh_health_group(&snap, cfg, true, g);
+            crate::health::refresh_health_group(&snap, cfg, true, g).await;
         }
         let _ = state::state_write(&[("health_force", "0")]);
     }
-    let _ = crate::reconcile::reconcile_body(cfg, &snap, false);
+    let _ = crate::reconcile::reconcile_body(cfg, &snap, false).await;
     state::release_lock();
 }
 
@@ -455,42 +449,49 @@ fn clear_stale_marker(marker: &std::path::Path, max_age_s: u64) -> bool {
 /// two writers doing route surgery at once, the exact hazard the lock exists
 /// for. A busy lock means another writer is already converging the state, so
 /// the tick is simply skipped and the next one re-checks.
-pub fn run_watch(cfg: &AppConfig) {
+pub async fn run_watch(cfg: &AppConfig) {
     log::log_info(
         "watch",
         &format!("watcher started, interval={}s", cfg.watch_interval),
     );
     // First pass immediately, then every interval.
-    watch_tick(cfg);
+    watch_tick_async(cfg).await;
     loop {
-        std::thread::sleep(std::time::Duration::from_secs(cfg.watch_interval as u64));
+        tokio::time::sleep(std::time::Duration::from_secs(cfg.watch_interval as u64)).await;
         // Reload the config every tick: a manual `set` writes uci without
         // restarting this watcher, and a frozen startup snapshot makes the
         // reconcile loop silently drag the FIB back to the OLD mode seconds
         // after a successful manual switch (manual settings outrank
         // everything). Interval changes take effect on the next tick.
         let cfg = AppConfig::load();
-        watch_tick(&cfg);
+        watch_tick_async(&cfg).await;
     }
 }
 
 /// One watchdog evaluation: lock (short bound), snapshot, reconcile, unlock.
-/// Public so the deterministic test suite can drive exactly one bounded tick
-/// (the `watch` loop itself never returns).
-pub fn watch_tick(cfg: &AppConfig) {
-    if !state::acquire_lock(1) {
+pub async fn watch_tick_async(cfg: &AppConfig) {
+    if !state::acquire_lock_async(1).await {
         // Another writer (a switch, an align, a hotplug pass) owns the state;
         // it converges the system itself, and the next tick re-checks.
         return;
     }
-    let snap = network::read_live_state();
-    let _ = crate::reconcile::reconcile_body(cfg, &snap, false);
+    let snap = network::read_live_state().await;
+    let _ = crate::reconcile::reconcile_body(cfg, &snap, false).await;
     state::release_lock();
 }
 
+/// Synchronous test wrapper for one bounded watchdog tick.
+pub fn watch_tick(cfg: &AppConfig) {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("tokio runtime");
+    rt.block_on(watch_tick_async(cfg));
+}
+
 /// `get-device-map`.
-fn cmd_get_device_map() {
-    let snap = network::read_live_state();
+async fn cmd_get_device_map() {
+    let snap = network::read_live_state().await;
     println!("wan={}", snap.wan_device);
     println!("modem={}", snap.modem_device);
     println!("wan_source={}", snap.wan_device_source);
@@ -509,7 +510,7 @@ fn cmd_eth_candidates() {
 }
 
 /// `eth-fallback get|set`.
-fn cmd_eth_fallback(args: &[String]) -> i32 {
+async fn cmd_eth_fallback(args: &[String]) -> i32 {
     match args.first().map(|s| s.as_str()) {
         Some("get") => {
             println!("{}", uci::uci_get("h5000m_netmode.settings.eth_fallback"));
@@ -522,6 +523,7 @@ fn cmd_eth_fallback(args: &[String]) -> i32 {
                 "h5000m_netmode.settings.eth_fallback",
                 &sections,
             )
+            .await
             .is_err()
             {
                 return 1;
@@ -537,7 +539,7 @@ fn cmd_eth_fallback(args: &[String]) -> i32 {
 }
 
 /// `set-device-map <role> <dev>`.
-fn cmd_set_device_map(cfg: &AppConfig, role: &str, dev: &str) -> i32 {
+async fn cmd_set_device_map(cfg: &AppConfig, role: &str, dev: &str) -> i32 {
     if !matches!(role, "wan" | "modem") || dev.is_empty() {
         eprintln!("Usage: h5000m-netmode set-device-map {{wan|modem}} <device>");
         return 64;
@@ -551,7 +553,7 @@ fn cmd_set_device_map(cfg: &AppConfig, role: &str, dev: &str) -> i32 {
     // A device mapped to both exits makes every ownership verdict ambiguous.
     // The snapshot would silently arbitrate (wired wins); a *manual* conflict
     // is rejected outright instead - the user asked for an impossible layout.
-    let snap = network::read_live_state();
+    let snap = network::read_live_state().await;
     let (other_devs, other_name): (&[String], &str) = if role == "wan" {
         (&snap.modem_devs, "modem")
     } else {
@@ -570,7 +572,10 @@ fn cmd_set_device_map(cfg: &AppConfig, role: &str, dev: &str) -> i32 {
         return 64;
     }
     let key = format!("h5000m_netmode.settings.{role}_device");
-    if uci::uci_set_commit("h5000m_netmode", &key, dev).is_err() {
+    if uci::uci_set_commit("h5000m_netmode", &key, dev)
+        .await
+        .is_err()
+    {
         return 1;
     }
     log::log_info("config", &format!("manual device map {role}={dev}"));
@@ -588,7 +593,7 @@ fn cmd_set_device_map(cfg: &AppConfig, role: &str, dev: &str) -> i32 {
 /// address but lost its route. The whole flip is serialised on the writer
 /// lock. Enabling only persists the flag; normal policy/reconcile resumes on
 /// the next watch tick, hotplug event or explicit `apply`.
-fn cmd_set_enabled(value: &str) -> i32 {
+async fn cmd_set_enabled(value: &str) -> i32 {
     let want = match value {
         "1" | "true" | "yes" | "on" => true,
         "0" | "false" | "no" | "off" => false,
@@ -597,7 +602,7 @@ fn cmd_set_enabled(value: &str) -> i32 {
             return 64;
         }
     };
-    if !state::acquire_lock(5) {
+    if !state::acquire_lock_async(5).await {
         eprintln!("another exit policy update is already running");
         return 2;
     }
@@ -608,6 +613,7 @@ fn cmd_set_enabled(value: &str) -> i32 {
         "h5000m_netmode.settings.enabled",
         if want { "1" } else { "0" },
     )
+    .await
     .is_err()
     {
         state::release_lock();
@@ -618,7 +624,7 @@ fn cmd_set_enabled(value: &str) -> i32 {
     let mut rc = 0;
     if was && !want {
         // One-shot un-park of every section this plugin may have touched.
-        let snap = network::read_live_state();
+        let snap = network::read_live_state().await;
         let mut reopened: Vec<(crate::types::Group, crate::types::Family, String)> = Vec::new();
         for g in crate::types::Group::ALL {
             for fam in crate::types::Family::ALL {
@@ -629,7 +635,10 @@ fn cmd_set_enabled(value: &str) -> i32 {
                 let line =
                     crate::switch::transaction::network_option_setline(sec, "defaultroute", "1");
                 if let Some(line) = line {
-                    if crate::switch::transaction::apply_uci_lines(&[line], "network").is_err() {
+                    if crate::switch::transaction::apply_uci_lines(&[line], "network")
+                        .await
+                        .is_err()
+                    {
                         rc = 1;
                     }
                     reopened.push((g, fam, sec.to_string()));
@@ -643,12 +652,12 @@ fn cmd_set_enabled(value: &str) -> i32 {
             if network::group_family_has_address(&snap, *g, *fam)
                 && snap.group_route(*g, *fam).is_none()
             {
-                let _ = crate::system::command::ifup_section(sec);
+                let _ = crate::system::command::ifup_section(sec).await;
                 reloaded = true;
             }
         }
         if reloaded {
-            std::thread::sleep(std::time::Duration::from_secs(2));
+            tokio::time::sleep(std::time::Duration::from_secs(2)).await;
         }
         let _ = state::state_write(&[("enabled_cleanup", "1")]);
         log::log_info(
@@ -663,9 +672,9 @@ fn cmd_set_enabled(value: &str) -> i32 {
 }
 
 /// `health`: one forced probe round; prints the cached verdicts.
-fn cmd_health(cfg: &AppConfig) -> i32 {
-    let snap = network::read_live_state();
-    crate::health::refresh_health(&snap, cfg, true);
+async fn cmd_health(cfg: &AppConfig) -> i32 {
+    let snap = network::read_live_state().await;
+    crate::health::refresh_health(&snap, cfg, true).await;
     println!("wan={}", state::health_get("wan"));
     println!("modem={}", state::health_get("modem"));
     println!("wan6={}", state::health_get("wan6"));
@@ -676,25 +685,29 @@ fn cmd_health(cfg: &AppConfig) -> i32 {
 }
 
 /// `apply_policy` + `state_init` + `reconcile_body` (the first-install path).
-fn cmd_apply(cfg: &AppConfig) -> i32 {
-    if crate::switch::transaction::apply_policy(cfg.mode, &network::read_live_state()).is_err() {
+async fn cmd_apply(cfg: &AppConfig) -> i32 {
+    let pre = network::read_live_state().await;
+    if crate::switch::transaction::apply_policy(cfg.mode, &pre)
+        .await
+        .is_err()
+    {
         log::log_warn("apply", "failed to persist exit policy");
         eprintln!("failed to persist exit policy");
         return 1;
     }
-    let snap = network::read_live_state();
-    let _ = crate::reconcile::reconcile_body(cfg, &snap, false);
+    let snap = network::read_live_state().await;
+    let _ = crate::reconcile::reconcile_body(cfg, &snap, false).await;
     0
 }
 
 /// `reconcile`: serialised evaluation (hotplug + watchdog path).
-fn cmd_reconcile(cfg: &AppConfig) -> i32 {
-    if !state::acquire_lock(cfg.reconcile_wait) {
+async fn cmd_reconcile(cfg: &AppConfig) -> i32 {
+    if !state::acquire_lock_async(cfg.reconcile_wait).await {
         eprintln!("another exit policy update is already running");
         return 2;
     }
-    let snap = network::read_live_state();
-    let rc = crate::reconcile::reconcile_body(cfg, &snap, false);
+    let snap = network::read_live_state().await;
+    let rc = crate::reconcile::reconcile_body(cfg, &snap, false).await;
     state::release_lock();
     match rc {
         Ok(()) => 0,
@@ -703,7 +716,20 @@ fn cmd_reconcile(cfg: &AppConfig) -> i32 {
 }
 
 /// The main dispatcher. Returns the process exit code.
+///
+/// Builds a single-thread Tokio runtime (no worker pool; probe fan-out and
+/// command calls are all non-blocking epoll/timer driven) and drives the async
+/// command tree. Kept as the synchronous public entry point so callers and the
+/// test harness can invoke it without caring about the runtime.
 pub fn dispatch(args: &[String]) -> i32 {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("tokio runtime");
+    rt.block_on(dispatch_async(args))
+}
+
+async fn dispatch_async(args: &[String]) -> i32 {
     let cfg = AppConfig::load();
     let action = args.first().map(|s| s.as_str()).unwrap_or("");
 
@@ -733,7 +759,7 @@ pub fn dispatch(args: &[String]) -> i32 {
     // one-shot cleanup that restores every parked `defaultroute=0` to 1, so
     // turning the plugin off can never leave the box without a default route.
     if action == "set-enabled" {
-        return cmd_set_enabled(args.get(1).map(|s| s.as_str()).unwrap_or(""));
+        return cmd_set_enabled(args.get(1).map(|s| s.as_str()).unwrap_or("")).await;
     }
 
     match action {
@@ -743,8 +769,15 @@ pub fn dispatch(args: &[String]) -> i32 {
         }
         "status" => {
             crate::system::log::disable();
-            let snap = network::read_live_state();
-            crate::status::print_status(&cfg, &snap);
+            // The live snapshot (parallel section ubus queries) and the
+            // wireless summary (wireless status + per-wlan assoclist) are
+            // independent; run both concurrently.
+            let (snap, wifi) =
+                tokio::join!(network::read_live_state(), crate::status::wireless_state());
+            print!(
+                "{}",
+                crate::status::render_status_with_wifi(&cfg, &snap, wifi)
+            );
             0
         }
         "iface-role" => {
@@ -764,7 +797,7 @@ pub fn dispatch(args: &[String]) -> i32 {
             0
         }
         "get-device-map" => {
-            cmd_get_device_map();
+            cmd_get_device_map().await;
             0
         }
         "eth-candidates" => {
@@ -777,19 +810,21 @@ pub fn dispatch(args: &[String]) -> i32 {
                 eprintln!("Usage: h5000m-netmode eth-fallback {{set <sections>|get}}");
                 return 64;
             }
-            if sub[0] == "set" {
-                if !state::acquire_lock(0) {
+            let rc = if sub[0] == "set" {
+                if !state::acquire_lock_async(0).await {
                     eprintln!("another exit policy update is already running");
                     return 2;
                 }
-                let rc = cmd_eth_fallback(&sub);
+                let rc = cmd_eth_fallback(&sub).await;
                 state::release_lock();
-                return rc;
-            }
-            cmd_eth_fallback(&sub)
+                rc
+            } else {
+                cmd_eth_fallback(&sub).await
+            };
+            rc
         }
         "set-device-map" => {
-            if !state::acquire_lock(0) {
+            if !state::acquire_lock_async(0).await {
                 eprintln!("another exit policy update is already running");
                 return 2;
             }
@@ -797,11 +832,12 @@ pub fn dispatch(args: &[String]) -> i32 {
                 &cfg,
                 args.get(1).map(|s| s.as_str()).unwrap_or(""),
                 args.get(2).map(|s| s.as_str()).unwrap_or(""),
-            );
+            )
+            .await;
             state::release_lock();
             rc
         }
-        "health" => cmd_health(&cfg),
+        "health" => cmd_health(&cfg).await,
         "set" | "switch" => {
             if args.len() < 2 {
                 usage();
@@ -812,16 +848,17 @@ pub fn dispatch(args: &[String]) -> i32 {
                 &args[1],
                 args.get(2).map(|s| s.as_str()).unwrap_or(""),
             )
+            .await
         }
-        "align" => cmd_align(&cfg, args.get(1).map(|s| s.as_str()).unwrap_or("")),
+        "align" => cmd_align(&cfg, args.get(1).map(|s| s.as_str()).unwrap_or("")).await,
         "switch-worker" => {
             if args.len() < 2 {
                 return 64;
             }
             let gen: u32 = crate::types::num_or(args.get(2).map(|s| s.as_str()).unwrap_or("0"), 0);
-            cmd_switch_worker(&cfg, &args[1], gen)
+            cmd_switch_worker(&cfg, &args[1], gen).await
         }
-        "align-worker" => cmd_align_worker(&cfg),
+        "align-worker" => cmd_align_worker(&cfg).await,
         "notify" => {
             let sec = args.get(1).map(|s| s.as_str()).unwrap_or("unknown");
             if sec.is_empty()
@@ -839,21 +876,22 @@ pub fn dispatch(args: &[String]) -> i32 {
                 &cfg,
                 sec,
                 args.get(2).map(|s| s.as_str()).unwrap_or("event"),
-            );
+            )
+            .await;
             0
         }
         "watch" => {
-            run_watch(&cfg);
+            run_watch(&cfg).await;
             0
         }
-        "reconcile" => cmd_reconcile(&cfg),
+        "reconcile" => cmd_reconcile(&cfg).await,
         "apply" | "" => {
             // Every mutating action is serialised.
-            if !state::acquire_lock(0) {
+            if !state::acquire_lock_async(0).await {
                 eprintln!("another exit policy update is already running");
                 return 2;
             }
-            let rc = cmd_apply(&cfg);
+            let rc = cmd_apply(&cfg).await;
             state::release_lock();
             rc
         }

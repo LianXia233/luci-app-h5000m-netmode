@@ -705,8 +705,14 @@ fn ubus_is_resolved_from_path() {
     std::env::set_var("PATH", format!("{}:{old_path}", mockbin.display()));
 
     let cfg = h5000m_netmode::config::AppConfig::load();
-    let snap = h5000m_netmode::network::read_live_state();
-    let out = h5000m_netmode::status::render_status(&cfg, &snap);
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("tokio runtime");
+    let out = rt.block_on(async {
+        let snap = h5000m_netmode::network::read_live_state().await;
+        h5000m_netmode::status::render_status(&cfg, &snap).await
+    });
     std::env::set_var("PATH", old_path);
     assert_eq!(
         s.status_field(&out, "wan_up"),
@@ -824,5 +830,118 @@ fn missing_enabled_option_defaults_to_on() {
         "1",
         "legacy installs without `enabled` must default to on"
     );
+    s.cleanup();
+}
+
+/// A targeted health refresh (the hotplug path) only probes its own group.
+/// It must preserve the other group's cached verdicts/streaks/scores and must
+/// not advance the full-round `ts`: otherwise a flapping modem (ifdown every
+/// ~30 s) keeps overwriting WAN with `unknown` and keeps resetting the
+/// throttle so WAN is never probed again.
+#[test]
+fn targeted_health_refresh_preserves_the_other_group_and_ts() {
+    let _g = file_lock().lock().unwrap_or_else(|e| e.into_inner());
+    let s = Scenario::new("health-targeted");
+    s.write_network("config interface 'wan'\n\toption device 'wan0'\n\toption proto 'dhcp'\n");
+    s.settings(&[("mode", "wan_first"), ("health_check", "1")]);
+    s.netdev("wan0", 1);
+    s.addrs4(&[("wan0", "192.168.88.186")]);
+    s.routes4(&[("wan0", "192.168.88.1", 10)]);
+    s.ubus_section("wan", true, false, "wan0");
+    std::fs::write(
+        s.path("health"),
+        "wan=1\nwan_fail=0\nwan_score=88\nwan6=0\nwan6_fail=0\nwan6_score=5\n\
+         modem=0\nmodem_fail=2\nmodem_score=7\nmodem6=0\nmodem6_fail=1\nmodem6_score=8\n\
+         ts=1999999000\n",
+    )
+    .unwrap();
+    s.apply_env();
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    rt.block_on(async {
+        let cfg = h5000m_netmode::config::AppConfig::load();
+        let snap = h5000m_netmode::network::read_live_state().await;
+        assert!(snap.wan4_ready, "fixture must have a ready WAN v4");
+        assert!(!snap.modem4_ready, "modem is absent from the fixture");
+        h5000m_netmode::health::refresh_health_group(
+            &snap,
+            &cfg,
+            true,
+            h5000m_netmode::types::Group::Modem,
+        )
+        .await;
+    });
+    let text = std::fs::read_to_string(s.path("health")).unwrap();
+    let field = |k: &str| -> String {
+        text.lines()
+            .find_map(|l| l.strip_prefix(&format!("{k}=")))
+            .unwrap_or("")
+            .to_string()
+    };
+    assert_eq!(
+        field("wan"),
+        "1",
+        "targeted modem refresh must not overwrite WAN verdict: {text}"
+    );
+    assert_eq!(field("wan_score"), "88");
+    assert_eq!(field("wan_fail"), "0");
+    assert_eq!(field("wan6"), "0");
+    assert_eq!(field("wan6_score"), "5");
+    assert_eq!(field("wan6_fail"), "0");
+    assert_eq!(
+        field("ts"),
+        "1999999000",
+        "targeted refresh must not advance the full-round timestamp"
+    );
+    assert_eq!(field("modem"), "unknown");
+    s.cleanup();
+}
+
+/// strict_dual_stack=0: a long-dead IPv6 family must not mark a healthy IPv4
+/// exit "degraded" (otherwise reconcile alternates failback/failover on every
+/// cooldown because group_complete/group_complete_online skip v6).
+#[test]
+fn ipv6_failure_does_not_degrade_an_exit_when_not_strict() {
+    let _g = file_lock().lock().unwrap_or_else(|e| e.into_inner());
+    let s = Scenario::new("degraded-v6-strict0");
+    s.standard_network();
+    s.settings(&[
+        ("mode", "wan_first"),
+        ("strict_dual_stack", "0"),
+        ("probe_fail_streak", "3"),
+    ]);
+    s.netdev("wan0", 1);
+    s.addrs4(&[("wan0", "192.168.88.186")]);
+    s.routes4(&[("wan0", "192.168.88.1", 10)]);
+    s.ubus_section("wan", true, false, "wan0");
+    std::fs::write(
+        s.path("health"),
+        "wan=1\nwan_fail=0\nwan6=0\nwan6_fail=247\nmodem=1\nmodem_fail=0\n\
+         modem6=unknown\nmodem6_fail=0\n",
+    )
+    .unwrap();
+    s.apply_env();
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    rt.block_on(async {
+        let cfg = h5000m_netmode::config::AppConfig::load();
+        let snap = h5000m_netmode::network::read_live_state().await;
+        assert!(
+            h5000m_netmode::network::group_complete(
+                &snap,
+                h5000m_netmode::types::Group::Wan,
+                false
+            ),
+            "the IPv4 WAN exit must be complete"
+        );
+        assert!(
+            !h5000m_netmode::health::group_degraded(&snap, &cfg, h5000m_netmode::types::Group::Wan),
+            "strict_dual_stack=0 must ignore the dead IPv6 streak"
+        );
+    });
     s.cleanup();
 }
