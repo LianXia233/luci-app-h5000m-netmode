@@ -200,9 +200,9 @@ function expect(label, c, want) {
 }
 
 // The exit icon paths that identify each variant inside the SVG string literal.
-const ICON_WIRED = 'M26 38v10M38 38v10M20 48h24';
-const ICON_CELL = 'M32 24v30M22 54h20';
-const ICON_ROUTE = 'M14 46C24 46 20 18 32 18s8 28 18 28';
+const ICON_WIRED = 'M26 44v8M38 44v8M20 52h24';
+const ICON_CELL = 'M32 25v29M25 39l7-11 7 11M22 54h20';
+const ICON_ROUTE = 'M17 45C25 45 24 19 32 19s7 26 15 26';
 
 // ---------------------------------------------------------------------------
 // 1. wired uplink, the state this device is in

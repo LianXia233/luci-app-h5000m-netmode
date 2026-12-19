@@ -156,13 +156,14 @@ return view.extend({
 			'.h5net .hero-div{width:1px;margin:2px 24px;background:linear-gradient(180deg,transparent,var(--h5-card-border-strong),transparent)}',
 			'.h5net .hero-svgbox{',
 				'width:60px;height:60px;flex:none;display:grid;place-items:center;border-radius:18px;',
-				'background:var(--h5-blue-soft);color:var(--h5-blue);transition:background .25s,color .25s;',
+				'background:var(--h5-blue-soft);color:var(--h5-blue);transition:background .25s,color .25s,box-shadow .25s;',
+				'box-shadow:inset 0 0 0 1px rgba(15,23,42,0.04),inset 0 1px 0 rgba(255,255,255,0.38);',
 			'}',
 			'.h5net .hero-svgbox.cell{background:var(--h5-cyan-soft);color:var(--h5-cyan)}',
 			'.h5net .hero-svgbox.tone-pending{background:var(--h5-amber-soft);color:var(--h5-amber)}',
 			'.h5net .hero-svgbox.tone-down{background:var(--h5-red-soft);color:var(--h5-red)}',
 			'.h5net .hero-svgbox.tone-off{background:rgba(148,163,184,0.14);color:#94a3b8}',
-			'.h5net .hero-svgbox svg{width:48px;height:48px;overflow:visible}',
+			'.h5net .hero-svgbox svg{width:48px;height:48px;display:block;overflow:visible;filter:drop-shadow(0 3px 6px rgba(15,23,42,0.12))}',
 			'.h5net .hero-info{flex:1;min-width:0}',
 			'.h5net .hero-topline{display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px;margin-bottom:6px}',
 			'.h5net .hero-title{font-size:17px;font-weight:750;line-height:1.35;color:var(--h5-text-main);margin:0;overflow-wrap:anywhere}',
@@ -208,13 +209,14 @@ return view.extend({
 			'.h5net .h5net-name{display:flex;align-items:center;gap:12px;min-width:0}',
 			'.h5net .h5net-icon{',
 				'width:50px;height:50px;flex:none;display:grid;place-items:center;border-radius:15px;',
-				'background:var(--h5-blue-soft);color:var(--h5-blue);transition:background .25s,color .25s;',
+				'background:var(--h5-blue-soft);color:var(--h5-blue);transition:background .25s,color .25s,box-shadow .25s;',
+				'box-shadow:inset 0 0 0 1px rgba(15,23,42,0.04),inset 0 1px 0 rgba(255,255,255,0.38);',
 			'}',
 			'.h5net .h5net-card.modem .h5net-icon{background:var(--h5-cyan-soft);color:var(--h5-cyan)}',
 			'.h5net .h5net-icon.tone-pending{background:var(--h5-amber-soft);color:var(--h5-amber)}',
 			'.h5net .h5net-icon.tone-down{background:var(--h5-red-soft);color:var(--h5-red)}',
 			'.h5net .h5net-icon.tone-off{background:rgba(148,163,184,0.14);color:#94a3b8}',
-			'.h5net .h5net-icon svg{width:36px;height:36px}',
+			'.h5net .h5net-icon svg{width:36px;height:36px;display:block;overflow:visible;filter:drop-shadow(0 2px 4px rgba(15,23,42,0.12))}',
 			'.h5net .h5net-name h3{margin:0 0 4px;font-size:16px;font-weight:750;line-height:1.3;color:var(--h5-text-main)}',
 			'.h5net .h5net-role{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;background:var(--h5-surface-subtle);color:var(--h5-text-sub);font-size:11.5px;font-weight:650;line-height:1.45}',
 			'.h5net .h5net-card.selected .h5net-role{background:var(--h5-blue-soft);color:var(--h5-blue);font-weight:700}',
@@ -322,15 +324,19 @@ return view.extend({
 			/* ================= 动效：hero / 卡片图标 ================= */
 			'@keyframes h5-beacon{0%,100%{opacity:1;transform:scale(1)}50%{opacity:0.45;transform:scale(1.18)}}',
 			'@keyframes h5-dash{to{stroke-dashoffset:-24}}',
-			'@keyframes h5-pulse{0%,100%{opacity:0.35}50%{opacity:1}}',
-			'@keyframes h5-wave{0%,100%{opacity:0.25;transform:scale(0.92)}50%{opacity:1;transform:scale(1.05)}}',
+			'@keyframes h5-dash-fast{to{stroke-dashoffset:-18}}',
+			'@keyframes h5-pulse{0%,100%{opacity:0.35;transform:scale(0.88)}50%{opacity:1;transform:scale(1.12)}}',
+			'@keyframes h5-wave{0%,100%{opacity:0.22;transform:scale(0.9)}50%{opacity:1;transform:scale(1.06)}}',
 			'@keyframes h5-ring{to{transform:rotate(360deg)}}',
-			'.h5net .svg-dash{animation:h5-dash 1.2s linear infinite}',
-			'.h5net .svg-dash-fast{animation:h5-dash 0.8s linear infinite}',
-			'.h5net .svg-pulse{animation:h5-pulse 1.6s ease-in-out infinite}',
-			'.h5net .svg-wave{transform-origin:center;animation:h5-wave 1.6s ease-in-out infinite}',
-			'.h5net .svg-wave2{animation-delay:.35s}',
-			'.h5net .svg-wave3{animation-delay:.7s}',
+			'.h5net .svg-dash{animation:h5-dash 1.35s linear infinite}',
+			'.h5net .svg-dash-fast{animation:h5-dash-fast 0.9s linear infinite}',
+			'.h5net .svg-pulse{transform-box:fill-box;transform-origin:center;animation:h5-pulse 1.8s ease-in-out infinite}',
+			'.h5net .svg-wave{transform-box:fill-box;transform-origin:50% 100%;vector-effect:non-scaling-stroke;animation:h5-wave 1.8s cubic-bezier(0.4,0,0.2,1) infinite}',
+			'.h5net .svg-wave2{animation-delay:.28s}',
+			'.h5net .svg-wave3{animation-delay:.56s}',
+			'.h5net .hero-tone-pending .svg-dash,.h5net .hero-tone-pending .svg-dash-fast{animation-duration:1.8s}',
+			'.h5net .hero-tone-pending .svg-pulse{animation-duration:2.4s}',
+			'.h5net.is-motion-paused .svg-dash,.h5net.is-motion-paused .svg-dash-fast,.h5net.is-motion-paused .svg-pulse,.h5net.is-motion-paused .svg-wave{animation-play-state:paused}',
 			'.h5net .is-idle svg *,.h5net .tone-down svg *,.h5net .tone-off svg *{animation:none!important}',
 
 			/* ================= 切换进度 ================= */
@@ -473,25 +479,25 @@ return view.extend({
 	// 卡片主图标：高精细动态 SVG
 	iconSvg: function(kind) {
 		if (kind === 'modem') {
-			// 5G 模组：基站天线辐射波纹 + 阶梯跳动信号等离子柱
-			return '<svg viewBox="0 0 48 48" aria-hidden="true">'
-				+ '<path d="M12 28a14 14 0 0 1 24 0" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" class="svg-wave svg-wave3" opacity=".3"/>'
-				+ '<path d="M16 28a9 9 0 0 1 16 0" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" class="svg-wave svg-wave2" opacity=".6"/>'
-				+ '<path d="M20 28a5 5 0 0 1 8 0" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" class="svg-wave"/>'
-				+ '<circle cx="24" cy="28" r="2.8" fill="currentColor"/>'
-				+ '<path d="M24 28v14M18 42h12" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>'
-				+ '<circle cx="36" cy="12" r="2.2" fill="currentColor" class="svg-pulse"/>'
-				+ '<path d="M36 17v7M32 20v4M40 14v10" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>'
+			// 5G 模组：基站天线三层辐射波 + 中心信标
+			return '<svg viewBox="0 0 48 48" aria-hidden="true" fill="none">'
+				+ '<path d="M8 23a16 16 0 0 1 32 0" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" class="svg-wave svg-wave3" opacity=".32"/>'
+				+ '<path d="M13 23a11 11 0 0 1 22 0" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" class="svg-wave svg-wave2" opacity=".62"/>'
+				+ '<path d="M18 23a6 6 0 0 1 12 0" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" class="svg-wave"/>'
+				+ '<circle cx="24" cy="23" r="3" fill="currentColor" class="svg-pulse"/>'
+				+ '<path d="M24 26v15M18 41h12M21 34l3-7 3 7M18 37h12" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>'
 				+ '</svg>';
 		}
 
-		// 有线 WAN：RJ45 千兆网口 + 动态传输光脉冲 + 双指示灯
-		return '<svg viewBox="0 0 48 48" aria-hidden="true">'
-			+ '<rect x="8" y="10" width="32" height="24" rx="6" fill="none" stroke="currentColor" stroke-width="2.4"/>'
-			+ '<path d="M17 10v4M31 10v4M16 34v6M32 34v6M12 40h24" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>'
-			+ '<path class="svg-dash" d="M14 22h20" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="4 4"/>'
-			+ '<circle cx="15" cy="16" r="2" fill="currentColor" class="svg-pulse"/>'
-			+ '<circle cx="33" cy="16" r="2" fill="currentColor" opacity=".5"/>'
+		// 有线 WAN：RJ45 千兆网口 + 端口内流动数据包 + 双指示灯
+		return '<svg viewBox="0 0 48 48" aria-hidden="true" fill="none">'
+			+ '<rect x="7" y="11" width="34" height="24" rx="7" stroke="currentColor" stroke-width="2.4"/>'
+			+ '<rect x="16" y="18" width="16" height="9" rx="2" stroke="currentColor" stroke-width="1.8" opacity=".5"/>'
+			+ '<path class="svg-dash" d="M19 22.5h10" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="3 3"/>'
+			+ '<circle cx="13" cy="16" r="1.9" fill="currentColor" class="svg-pulse"/>'
+			+ '<circle cx="35" cy="16" r="1.9" fill="currentColor" opacity=".45"/>'
+			+ '<path d="M12 27h5M12 30h3M31 27h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" opacity=".35"/>'
+			+ '<path d="M17 35v6M31 35v6M12 41h24" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>'
 			+ '</svg>';
 	},
 
@@ -499,49 +505,52 @@ return view.extend({
 	exitIconSvg: function(kind) {
 		if (kind === 'modem') {
 			// 5G 蜂窝塔动态发射矩阵
-			return '<svg viewBox="0 0 64 64" aria-label="' + _('蜂窝网络') + '">'
-				+ '<circle cx="32" cy="22" r="3.5" fill="currentColor"/>'
-				+ '<path class="svg-wave svg-wave3" d="M12 22a20 20 0 0 1 40 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity=".4"/>'
-				+ '<path class="svg-wave svg-wave2" d="M18 22a14 14 0 0 1 28 0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" opacity=".7"/>'
-				+ '<path class="svg-wave" d="M24 22a8 8 0 0 1 16 0" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>'
-				+ '<path d="M32 24v30M22 54h20M25 36l7-12 7 12M22 46h20" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>'
-				+ '<circle cx="32" cy="11" r="2.2" fill="currentColor" class="svg-pulse"/>'
+			return '<svg viewBox="0 0 64 64" aria-label="' + _('蜂窝网络') + '" fill="none">'
+				+ '<circle cx="32" cy="22" r="3.2" fill="currentColor" class="svg-pulse"/>'
+				+ '<path class="svg-wave svg-wave3" d="M11 22a21 21 0 0 1 42 0" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity=".4"/>'
+				+ '<path class="svg-wave svg-wave2" d="M17 22a15 15 0 0 1 30 0" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" opacity=".7"/>'
+				+ '<path class="svg-wave" d="M24 22a8 8 0 0 1 16 0" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>'
+				+ '<path d="M32 25v29M25 39l7-11 7 11M22 54h20M25 45h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>'
 				+ '</svg>';
 		}
 		if (kind === 'route') {
 			// 多维智能路由拓扑网络
-			return '<svg viewBox="0 0 64 64" aria-label="' + _('其他路由') + '">'
-				+ '<path class="svg-dash" d="M14 46C24 46 20 18 32 18s8 28 18 28" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-dasharray="6 5"/>'
-				+ '<circle cx="14" cy="46" r="5" fill="currentColor"/>'
-				+ '<circle cx="50" cy="46" r="5" fill="currentColor"/>'
-				+ '<circle cx="32" cy="18" r="6" fill="currentColor" class="svg-pulse"/>'
-				+ '<path d="M26 18h12M14 40v6M50 40v6" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity=".4"/>'
+			return '<svg viewBox="0 0 64 64" aria-label="' + _('其他路由') + '" fill="none">'
+				+ '<path class="svg-dash" d="M17 45C25 45 24 19 32 19s7 26 15 26" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="6 6"/>'
+				+ '<circle cx="13" cy="45" r="5.5" fill="currentColor" opacity=".16"/>'
+				+ '<circle cx="13" cy="45" r="2.6" fill="currentColor"/>'
+				+ '<circle cx="51" cy="45" r="5.5" fill="currentColor" opacity=".16"/>'
+				+ '<circle cx="51" cy="45" r="2.6" fill="currentColor"/>'
+				+ '<circle cx="32" cy="19" r="7" fill="currentColor" opacity=".16" class="svg-pulse"/>'
+				+ '<circle cx="32" cy="19" r="3" fill="currentColor"/>'
 				+ '</svg>';
-	}
+		}
 		// 有线千兆光猫/WAN端口高阶微光
-		return '<svg viewBox="0 0 64 64" aria-label="' + _('有线 WAN') + '">'
-			+ '<rect x="14" y="16" width="36" height="28" rx="8" fill="none" stroke="currentColor" stroke-width="2.4"/>'
-			+ '<rect x="22" y="22" width="20" height="16" rx="4" fill="currentColor" opacity=".12"/>'
-			+ '<path d="M26 38v10M38 38v10M20 48h24" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>'
-			+ '<path class="svg-dash-fast" d="M20 30h24" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="5 4"/>'
-			+ '<circle cx="21" cy="21" r="2.5" fill="currentColor" class="svg-pulse"/>'
-			+ '<circle cx="43" cy="21" r="2.5" fill="currentColor"/>'
+		return '<svg viewBox="0 0 64 64" aria-label="' + _('有线 WAN') + '" fill="none">'
+			+ '<rect x="11" y="13" width="42" height="31" rx="9" stroke="currentColor" stroke-width="2.4"/>'
+			+ '<rect x="21" y="21" width="22" height="16" rx="3.5" fill="currentColor" opacity=".08"/>'
+			+ '<path d="M25 21v3.5M31 21v3.5M37 21v3.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" opacity=".55"/>'
+			+ '<path class="svg-dash-fast" d="M22 30h20" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="5 4"/>'
+			+ '<path d="M26 44v8M38 44v8M20 52h24" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>'
+			+ '<circle cx="17" cy="19" r="2.2" fill="currentColor" class="svg-pulse"/>'
+			+ '<circle cx="47" cy="19" r="2.2" fill="currentColor" opacity=".55"/>'
 			+ '</svg>';
 	},
-
 	// 顶部网关网络出口拓扑全景 SVG
 	egressIconSvg: function() {
-		return '<svg viewBox="0 0 64 64" aria-label="' + _('网络出口') + '">'
-			+ '<rect x="6" y="24" width="16" height="16" rx="5" fill="none" stroke="currentColor" stroke-width="2.4"/>'
+		return '<svg viewBox="0 0 64 64" role="img" aria-label="' + _('网络出口') + '" fill="none">'
+			+ '<rect x="5" y="23" width="18" height="18" rx="5.5" fill="currentColor" opacity=".08"/>'
+			+ '<rect x="5" y="23" width="18" height="18" rx="5.5" stroke="currentColor" stroke-width="2.4"/>'
+			+ '<path d="M10 29.5h5M10 35h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" opacity=".4"/>'
 			+ '<circle cx="14" cy="32" r="3" fill="currentColor" class="svg-pulse"/>'
-			+ '<path class="svg-dash" d="M22 28c12 0 10-14 24-14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-dasharray="4 4"/>'
-			+ '<path class="svg-dash" d="M22 36c12 0 10 14 24 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-dasharray="4 4"/>'
-			+ '<rect x="46" y="8" width="12" height="12" rx="3.5" fill="none" stroke="currentColor" stroke-width="2"/>'
-			+ '<circle cx="52" cy="14" r="2" fill="currentColor"/>'
-			+ '<path d="M47 48h10M50 44h4M52 40v8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>'
+			+ '<path class="svg-dash" d="M22 28c12 0 10-14 24-14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="4 4"/>'
+			+ '<path class="svg-dash" d="M22 36c12 0 10 14 24 14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="4 4"/>'
+			+ '<rect x="45" y="8" width="14" height="13" rx="4" stroke="currentColor" stroke-width="2"/>'
+			+ '<circle cx="52" cy="14.5" r="2.2" fill="currentColor"/>'
+			+ '<circle cx="52" cy="42" r="2.2" fill="currentColor"/>'
+			+ '<path d="M52 44v11M47 55h10M49.5 50l2.5-6 2.5 6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>'
 			+ '</svg>';
 	},
-
 	exitVerdict: function(data) {
 		var active4 = data.active4 || 'none';
 		var active6 = data.active6 || 'none';
@@ -1660,6 +1669,7 @@ return view.extend({
 			return;
 		this.visBound = true;
 		document.addEventListener('visibilitychange', L.bind(function() {
+			this.syncMotionState();
 			if (document.hidden) return;
 			if (!this.statusReady || !this.liveData || this.applying) return;
 			this.refreshStatus();
@@ -2516,6 +2526,15 @@ return view.extend({
 		// 数据来了却还在骨架上，说明上一次是空快照画的，必须强换。
 		this.renderedKey = key;
 		old.parentNode.replaceChild(this.statusPanel(this.liveData), old);
+		this.syncMotionState();
+	},
+
+	// 标签页在后台时暂停 SVG 动效，避免看不见的页面持续消耗 CPU。
+	syncMotionState: function() {
+		if (typeof document === 'undefined') return;
+		var root = document.getElementById('h5net-status');
+		if (root && root.classList)
+			root.classList.toggle('is-motion-paused', !!document.hidden);
 	},
 
 	// 只读 `status`。设备列表常年不变，没必要每 5 秒重新 exec 两个进程去取，
@@ -2619,6 +2638,7 @@ return view.extend({
 
 		this.pollHandle = poll.add(L.bind(this.scheduledRefresh, this), this.pollInterval);
 		this.bindVisibilityRefresh();
+		this.syncMotionState();
 
 		// 骨架屏先上屏，数据随后到。两条请求并行：状态决定主卡片，设备映射只影响
 		// 接口下拉框，兜底候选只影响兜底面板，谁先回来谁先刷新，互不等待。
