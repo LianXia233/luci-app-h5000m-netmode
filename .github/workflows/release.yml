@@ -78,3 +78,26 @@ jobs:
           else
             gh release create "${TAG}" dist-release/* --title "H5000M Network Priority ${TAG}" --generate-notes
           fi
+
+      # Keep the release surface to a single, current version. Older
+      # releases and their tags are immutable history in git itself, so
+      # removing them here only drops duplicate download surfaces; a failed
+      # cleanup must not undo a publish that already succeeded.
+      - name: Keep only the latest GitHub Release
+        if: steps.ver.outputs.version != ''
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          keep="${{ steps.ver.outputs.tag }}"
+          echo "keeping release ${keep}; removing all others"
+          gh release list --limit 100 --json tagName --jq '.[].tagName' | while IFS= read -r tag; do
+            if [ "$tag" = "$keep" ]; then
+              continue
+            fi
+            echo "deleting stale release ${tag}"
+            gh release delete "$tag" --yes --cleanup-tag
+          done
+          echo "remaining releases:"
+          gh release list --limit 10

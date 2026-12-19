@@ -86,7 +86,9 @@ def main() -> int:
         print(f"sync_view_stamp: OK ({want_path}, {len(canonical)} bytes)")
         return 0
 
-    MENU.write_text(new_menu, encoding="utf-8")
+    # Explicit LF: on Windows, text-mode writes otherwise emit CRLF, which
+    # breaks the repository's `* text=auto eol=lf` contract for shipped files.
+    MENU.write_text(new_menu, encoding="utf-8", newline="\n")
     print(f"menu path -> {want_path}")
     return 0
 

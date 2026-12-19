@@ -11,7 +11,7 @@
 		"order": 30,
 		"action": {
 			"type": "view",
-			"path": "h5000m/netmode_v1_9_1_r8"
+			"path": "h5000m/netmode_v1_9_2_r1"
 		},
 		"depends": {
 			"acl": [ "luci-app-h5000m-netmode" ],

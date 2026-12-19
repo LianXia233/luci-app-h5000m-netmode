@@ -10,8 +10,9 @@
 
 面向 Hiveton H5000M 的 OpenWrt 出口优先级管理器。通过卡片式 LuCI 界面，一键决定**有线 WAN** 与 **5G 模组**两条链路的启用范围与优先顺序，后端服务自动维护接口状态与默认路由。
 
-- 当前 Release 版本：`v1.8.5`
+- 当前 Release 版本：`v1.9.2`
 - 版本格式：`主版本.次版本.修订版本-r打包修订`（GitHub Release 使用语义化标签，OpenWrt 安装包追加打包修订号）
+- Release 由 `release.yml` 在推送 `v*` tag 或手动触发时构建；发布成功后自动清理历史 Release 与对应 tag，仓库始终只保留最新版本。
 
 ---
 
@@ -393,7 +394,7 @@ uci set h5000m_netmode.settings.watcher=0 && uci commit h5000m_netmode   # 停�
 │   └── release.yml                # Release 自动构建
 ├── htdocs/luci-static/resources/view/h5000m/
 │   ├── netmode.js                 # LuCI 前端逻辑（规范源文件）
-│   └── netmode_v1_9_1_r8.js       # 带版本缓存戳的菜单入口副本（tools/sync_view_stamp.py 生成）
+│   └── netmode_v1_9_2_r1.js       # 带版本缓存戳的菜单入口副本（tools/sync_view_stamp.py 生成）
 ├── po/zh_Hans/                    # 简体中文语言包
 ├── root/etc/
 │   ├── config/h5000m_netmode      # UCI 配置文件

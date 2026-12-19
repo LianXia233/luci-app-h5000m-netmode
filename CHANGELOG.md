@@ -2,6 +2,17 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [v1.9.2-r1] — 2026-12-19
+
+发布 v1.9.2 版本，并将 Release 生命周期收敛为自动维护。
+
+### 变更
+
+- **版本号提升**：`PKG_VERSION` 升至 1.9.2、`PKG_RELEASE` 重置为 1；Rust crate 版本同步为 1.9.2，LuCI 视图缓存戳更新为 `netmode_v1_9_2_r1`。
+- **Release 自动清理**：`release.yml` 在发布成功后自动删除历史 Release 及其 tag，仓库仅保留最新版本；tag 推送与手动触发均生效。
+- **文档同步**：README 更新当前版本、Release 清理策略与目录树中的缓存戳文件名。
+- **行尾修正**：`tools/sync_view_stamp.py` 显式以 LF 写入 menu.d，避免 Windows 本地运行时产生 CRLF 破坏仓库行尾约定。
+
 ## [v1.9.1-r8] — 2026-12-19
 
 优化页面内 6 组动态 SVG 图标的造型、动效节奏与渲染性能。
