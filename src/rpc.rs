@@ -139,18 +139,42 @@ pub async fn cmd_set(cfg: &AppConfig, target_mode: &str, wait_flag: &str) -> i32
     ]);
 
     if state::switch_in_progress() {
+        if state::switch_worker_in_progress() || state::state_get("kind").is_empty() {
+            log::log_info(
+                "switch",
+                &format!(
+                    "switch request queued: {} is already running",
+                    state::switch_state()
+                ),
+            );
+            println!("state=busy");
+            println!("gen={gen}");
+            println!("target={}", target.as_str());
+            println!("mode={target_mode}");
+            return 3;
+        }
+        // An align/reconcile pass publishes a non-terminal state while it
+        // holds the writer lock, but it never re-reads `requested_mode`. A
+        // manual request (especially an only-mode override) must not be
+        // silently dropped behind it: start/queue our own switch worker, which
+        // waits for the lock without mistaking that align for a switch worker.
         log::log_info(
             "switch",
             &format!(
-                "switch request queued: {} is already running",
-                state::switch_state()
+                "manual switch requested while {} is running; queueing a switch worker",
+                state::state_get("kind")
             ),
         );
-        println!("state=busy");
+        println!("state=queued");
         println!("gen={gen}");
         println!("target={}", target.as_str());
         println!("mode={target_mode}");
-        return 3;
+        if wait_flag == "--wait" || std::env::var("H5000M_FOREGROUND").ok().as_deref() == Some("1")
+        {
+            return cmd_switch_worker(cfg, target_mode, gen).await;
+        }
+        let _ = spawn_worker(&["switch-worker", target_mode, &gen.to_string()]);
+        return 0;
     }
 
     println!("state=started");
@@ -181,13 +205,20 @@ pub async fn cmd_switch_worker(cfg: &AppConfig, applied: &str, my_gen: u32) -> i
     // protocol, so a deferral there is success-by-delegation. A reconcile
     // holding the lock is out-waited instead: the user asked for this switch,
     // and an automatic pass must not starve it.
+    // An only-mode choice is an explicit manual override and may wait longer
+    // for a long automatic alignment/reconcile to release the lock.
+    let rounds = if mode.is_only() {
+        SWITCH_LOCK_RETRY_ROUNDS * 2
+    } else {
+        SWITCH_LOCK_RETRY_ROUNDS
+    };
     let mut acquired = false;
-    for _ in 0..SWITCH_LOCK_RETRY_ROUNDS {
+    for _ in 0..rounds {
         if state::acquire_lock_async(cfg.switch_lock_wait).await {
             acquired = true;
             break;
         }
-        if state::switch_in_progress() {
+        if state::switch_worker_in_progress() {
             log::log_info(
                 "switch",
                 &format!(
@@ -224,10 +255,25 @@ pub async fn cmd_switch_worker(cfg: &AppConfig, applied: &str, my_gen: u32) -> i
     let mut rc = 0;
     let mut applied = applied.to_string();
     let mut gen = my_gen;
+    // A newer request may have queued while this worker waited for the writer
+    // lock; adopt the latest one before touching the FIB instead of performing
+    // a stale intermediate switch first.
+    let pending = state::state_get("requested_mode");
+    let pending_gen: u32 = crate::types::num_or(&state::state_get("gen"), 0);
+    let applied_mode = state::state_get("applied_mode");
+    if pending_gen > gen
+        && !pending.is_empty()
+        && pending != applied_mode
+        && Mode::parse(&pending).is_some()
+    {
+        gen = pending_gen;
+        applied = pending;
+    }
     for _ in 0..3 {
+        let iter_cfg = AppConfig::load();
         let mut snap = network::read_live_state().await;
         match crate::switch::switch_run(
-            cfg,
+            &iter_cfg,
             Mode::parse(&applied).unwrap_or(Mode::WanFirst),
             "switch",
             None,

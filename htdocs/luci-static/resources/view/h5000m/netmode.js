@@ -85,237 +85,274 @@ return view.extend({
 
 	styleNode: function() {
 		return E('style', {}, [
-			/* ================= 主题变量（支持暗黑主题） ================= */
+			/* ================= 主题变量（浅色 / 暗黑） ================= */
 			'.h5net{',
-				'--h5-blue:#3b82f6;--h5-blue-soft:rgba(59,130,246,0.12);--h5-blue-glow:rgba(59,130,246,0.3);',
-				'--h5-green:#10b981;--h5-green-soft:rgba(16,185,129,0.12);--h5-green-glow:rgba(16,185,129,0.35);',
-				'--h5-amber:#f59e0b;--h5-amber-soft:rgba(245,158,11,0.12);',
-				'--h5-red:#ef4444;--h5-red-soft:rgba(239,68,68,0.12);--h5-red-glow:rgba(239,68,68,0.35);',
-				'--h5-cyan:#06b6d4;--h5-cyan-soft:rgba(6,182,212,0.12);',
-				'--h5-card-bg:rgba(255,255,255,0.92);',
-				'--h5-card-border:rgba(226,232,240,0.85);',
-				'--h5-card-shadow:0 10px 25px -4px rgba(15,23,42,0.05),0 4px 10px -2px rgba(15,23,42,0.03);',
-				'--h5-text-main:#1e293b;--h5-text-sub:#64748b;--h5-text-muted:#94a3b8;',
-				'font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"PingFang SC",sans-serif;',
+				'--h5-blue:#2563eb;--h5-blue-strong:#1d4ed8;--h5-blue-soft:rgba(37,99,235,0.10);--h5-blue-glow:rgba(37,99,235,0.22);',
+				'--h5-green:#059669;--h5-green-soft:rgba(5,150,105,0.11);--h5-green-glow:rgba(5,150,105,0.24);',
+				'--h5-amber:#d97706;--h5-amber-soft:rgba(217,119,6,0.11);--h5-amber-border:rgba(217,119,6,0.28);',
+				'--h5-red:#dc2626;--h5-red-soft:rgba(220,38,38,0.10);--h5-red-glow:rgba(220,38,38,0.22);',
+				'--h5-cyan:#0891b2;--h5-cyan-soft:rgba(8,145,178,0.11);',
+				'--h5-card-bg:rgba(255,255,255,0.94);',
+				'--h5-card-border:rgba(203,213,225,0.85);',
+				'--h5-card-border-strong:rgba(148,163,184,0.55);',
+				'--h5-surface-subtle:rgba(241,245,249,0.82);',
+				'--h5-surface-hover:rgba(248,250,252,0.98);',
+				'--h5-card-shadow:0 1px 2px rgba(15,23,42,0.04),0 12px 30px -12px rgba(15,23,42,0.14);',
+				'--h5-text-main:#0f172a;--h5-text-sub:#475569;--h5-text-muted:#94a3b8;',
+				'max-width:1180px;margin:0 auto;padding:0 0 24px;color:var(--h5-text-main);',
+				'font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",sans-serif;',
 			'}',
+			'.h5net *{box-sizing:border-box}',
 			'@media(prefers-color-scheme:dark){.h5net{',
-				'--h5-card-bg:rgba(30,41,59,0.85);',
-				'--h5-card-border:rgba(51,65,85,0.7);',
-				'--h5-card-shadow:0 12px 30px -4px rgba(0,0,0,0.35);',
-				'--h5-text-main:#f8fafc;--h5-text-sub:#cbd5e1;--h5-text-muted:#64748b;',
+				'--h5-card-bg:rgba(30,41,59,0.88);',
+				'--h5-card-border:rgba(71,85,105,0.65);',
+				'--h5-card-border-strong:rgba(100,116,139,0.65);',
+				'--h5-surface-subtle:rgba(51,65,85,0.55);',
+				'--h5-surface-hover:rgba(51,65,85,0.72);',
+				'--h5-card-shadow:0 12px 32px -12px rgba(0,0,0,0.55);',
+				'--h5-blue:#60a5fa;--h5-green:#34d399;--h5-amber:#fbbf24;--h5-red:#f87171;--h5-cyan:#22d3ee;',
+				'--h5-text-main:#f8fafc;--h5-text-sub:#cbd5e1;--h5-text-muted:#94a3b8;',
 			'}}',
 			'[data-theme="dark"] .h5net{',
-				'--h5-card-bg:rgba(30,41,59,0.85);',
-				'--h5-card-border:rgba(51,65,85,0.7);',
-				'--h5-text-main:#f8fafc;--h5-text-sub:#cbd5e1;--h5-text-muted:#64748b;',
+				'--h5-card-bg:rgba(30,41,59,0.88);',
+				'--h5-card-border:rgba(71,85,105,0.65);',
+				'--h5-card-border-strong:rgba(100,116,139,0.65);',
+				'--h5-surface-subtle:rgba(51,65,85,0.55);',
+				'--h5-surface-hover:rgba(51,65,85,0.72);',
+				'--h5-card-shadow:0 12px 32px -12px rgba(0,0,0,0.55);',
+				'--h5-blue:#60a5fa;--h5-green:#34d399;--h5-amber:#fbbf24;--h5-red:#f87171;--h5-cyan:#22d3ee;',
+				'--h5-text-main:#f8fafc;--h5-text-sub:#cbd5e1;--h5-text-muted:#94a3b8;',
 			'}',
 
-			/* ================= 首屏骨架占位（数据到达前） ================= */
+			/* ================= 首屏骨架占位 ================= */
 			'.h5net .h5net-sk{',
 				'display:inline-block;min-width:56px;height:10px;border-radius:6px;',
-				'background:linear-gradient(90deg,rgba(148,163,184,0.16),rgba(148,163,184,0.30),rgba(148,163,184,0.16));',
+				'background:linear-gradient(90deg,rgba(148,163,184,0.16),rgba(148,163,184,0.32),rgba(148,163,184,0.16));',
 				'background-size:200% 100%;animation:h5net-sk 1.2s ease-in-out infinite;color:transparent;',
 				'user-select:none;-webkit-user-select:none;overflow:hidden;text-indent:-9999px;',
 			'}',
 			'@keyframes h5net-sk{0%{background-position:200% 0}100%{background-position:-200% 0}}',
-			'@media(prefers-reduced-motion:reduce){.h5net .h5net-sk{animation:none}}',
+			'@media(prefers-reduced-motion:reduce){.h5net *{animation-duration:0.001ms!important;animation-iteration-count:1!important;transition-duration:0.001ms!important}}',
 
-			/* ================= 顶部 Hero 全景出口看板 ================= */
+			/* ================= 顶部 Hero 出口看板 ================= */
 			'.h5net .h5net-hero{',
-				'display:grid;grid-template-columns:1fr auto 1fr;align-items:stretch;gap:0;',
-				'margin:0 0 16px;padding:18px 22px;border-radius:20px;',
+				'display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:stretch;gap:0;',
+				'margin:0 0 16px;padding:20px 24px;border-radius:22px;',
 				'background:var(--h5-card-bg);border:1px solid var(--h5-card-border);',
 				'box-shadow:var(--h5-card-shadow);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);',
 				'position:relative;overflow:hidden;',
 			'}',
 			'.h5net .h5net-hero:before{',
-				'content:"";position:absolute;top:0;left:0;right:0;height:3px;',
-				'background:linear-gradient(90deg,var(--h5-blue),var(--h5-cyan),var(--h5-green));',
-				'opacity:0.9;',
+				'content:"";position:absolute;top:0;left:0;right:0;height:4px;',
+				'background:linear-gradient(90deg,var(--h5-blue),var(--h5-cyan),var(--h5-green));opacity:0.95;',
 			'}',
+			'.h5net .h5net-hero.hero-tone-pending:before{background:linear-gradient(90deg,var(--h5-amber),#fbbf24)}',
+			'.h5net .h5net-hero.hero-tone-down:before{background:linear-gradient(90deg,var(--h5-red),#f87171)}',
+			'.h5net .h5net-hero.hero-tone-off:before{background:linear-gradient(90deg,#94a3b8,#cbd5e1)}',
 			'.h5net .hero-slot{display:flex;align-items:center;gap:16px;min-width:0;position:relative;z-index:1}',
-			'.h5net .hero-div{width:1px;margin:2px 24px;background:linear-gradient(180deg,transparent,var(--h5-card-border),transparent)}',
+			'.h5net .hero-div{width:1px;margin:2px 24px;background:linear-gradient(180deg,transparent,var(--h5-card-border-strong),transparent)}',
 			'.h5net .hero-svgbox{',
-				'width:56px;height:56px;flex:none;display:grid;place-items:center;border-radius:16px;',
-				'background:var(--h5-blue-soft);color:var(--h5-blue);transition:all .3s;',
+				'width:60px;height:60px;flex:none;display:grid;place-items:center;border-radius:18px;',
+				'background:var(--h5-blue-soft);color:var(--h5-blue);transition:background .25s,color .25s;',
 			'}',
 			'.h5net .hero-svgbox.cell{background:var(--h5-cyan-soft);color:var(--h5-cyan)}',
 			'.h5net .hero-svgbox.tone-pending{background:var(--h5-amber-soft);color:var(--h5-amber)}',
 			'.h5net .hero-svgbox.tone-down{background:var(--h5-red-soft);color:var(--h5-red)}',
-			'.h5net .hero-svgbox.tone-off{background:rgba(148,163,184,0.12);color:#94a3b8}',
-			'.h5net .hero-svgbox svg{width:46px;height:46px;overflow:visible}',
+			'.h5net .hero-svgbox.tone-off{background:rgba(148,163,184,0.14);color:#94a3b8}',
+			'.h5net .hero-svgbox svg{width:48px;height:48px;overflow:visible}',
 			'.h5net .hero-info{flex:1;min-width:0}',
-			'.h5net .hero-topline{display:flex;align-items:center;gap:10px;margin-bottom:4px}',
-			'.h5net .hero-title{font-size:16px;font-weight:700;color:var(--h5-text-main);margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+			'.h5net .hero-topline{display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px;margin-bottom:6px}',
+			'.h5net .hero-title{font-size:17px;font-weight:750;line-height:1.35;color:var(--h5-text-main);margin:0;overflow-wrap:anywhere}',
 			'.h5net .hero-badge{',
-				'display:inline-flex;align-items:center;gap:6px;padding:3px 8px;border-radius:20px;',
-				'font-size:11px;font-weight:700;letter-spacing:0.3px;',
+				'display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;',
+				'font-size:11.5px;font-weight:700;letter-spacing:0.2px;white-space:nowrap;',
 			'}',
-			'.h5net .hero-badge.is-up{background:var(--h5-green-soft);color:var(--h5-green);box-shadow:0 0 10px var(--h5-green-soft)}',
-			'.h5net .hero-badge.is-pending{background:var(--h5-amber-soft);color:var(--h5-amber)}',
-			'.h5net .hero-badge.is-down{background:var(--h5-red-soft);color:var(--h5-red);box-shadow:0 0 10px var(--h5-red-soft)}',
-			'.h5net .hero-badge.is-off{background:rgba(148,163,184,0.12);color:#94a3b8}',
+			'.h5net .hero-badge.is-up{background:var(--h5-green-soft);color:var(--h5-green);box-shadow:0 0 0 1px rgba(5,150,105,0.12) inset}',
+			'.h5net .hero-badge.is-pending{background:var(--h5-amber-soft);color:var(--h5-amber);box-shadow:0 0 0 1px var(--h5-amber-border) inset}',
+			'.h5net .hero-badge.is-down{background:var(--h5-red-soft);color:var(--h5-red);box-shadow:0 0 0 1px rgba(220,38,38,0.2) inset}',
+			'.h5net .hero-badge.is-off{background:rgba(148,163,184,0.14);color:#64748b}',
 			'.h5net .hero-pulse-dot{width:6px;height:6px;border-radius:50%;background:currentColor;animation:h5-beacon 1.8s infinite}',
-			'.h5net .hero-meta{display:flex;align-items:center;flex-wrap:wrap;gap:6px;font-size:12px;color:var(--h5-text-sub);line-height:1.4}',
-			'.h5net .hero-meta .pill{padding:2px 7px;border-radius:6px;background:rgba(148,163,184,0.12);font-weight:600}',
-			'.h5net .hero-meta .iface{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-weight:600;color:var(--h5-text-main)}',
-			'.h5net .hero-hint{margin-top:6px;color:var(--h5-text-muted);font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+			'.h5net .hero-meta{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px;font-size:12.5px;color:var(--h5-text-sub);line-height:1.55}',
+			'.h5net .hero-meta .pill{padding:2px 8px;border-radius:7px;background:var(--h5-surface-subtle);font-weight:700;color:var(--h5-text-main)}',
+			'.h5net .hero-meta .iface{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-weight:700;color:var(--h5-text-main)}',
+			'.h5net .hero-hint{margin-top:7px;color:var(--h5-text-muted);font-size:12px;line-height:1.5;white-space:normal;overflow-wrap:anywhere}',
 
 			/* ================= 通知 / 告警条 ================= */
-			'.h5net-note{margin:0 0 16px;padding:12px 16px;border-radius:12px;font-size:13px;line-height:1.5;display:flex;align-items:center;gap:10px;border:1px solid transparent}',
-			'.h5net-note{background:var(--h5-blue-soft);color:var(--h5-blue);border-color:rgba(59,130,246,0.2)}',
-			'.h5net-note.alert{background:var(--h5-red-soft);color:var(--h5-red);border-color:rgba(239,68,68,0.25);font-weight:600}',
-			'.h5net-note.warn{background:var(--h5-amber-soft);color:var(--h5-amber);border-color:rgba(245,158,11,0.25)}',
-			'.h5net-note.multi{flex-direction:column;align-items:flex-start;gap:3px}',
+			'.h5net-note{margin:0 0 16px;padding:12px 16px;border-radius:14px;font-size:13px;line-height:1.55;display:flex;align-items:flex-start;gap:8px;border:1px solid transparent;box-shadow:0 1px 2px rgba(15,23,42,0.03)}',
+			'.h5net-note{background:var(--h5-blue-soft);color:var(--h5-blue);border-color:rgba(37,99,235,0.18)}',
+			'.h5net-note.ok{background:var(--h5-green-soft);color:var(--h5-green);border-color:rgba(5,150,105,0.18)}',
+			'.h5net-note.alert{background:var(--h5-red-soft);color:var(--h5-red);border-color:rgba(220,38,38,0.24);font-weight:600}',
+			'.h5net-note.warn{background:var(--h5-amber-soft);color:var(--h5-amber);border-color:var(--h5-amber-border)}',
+			'.h5net-note.multi{flex-direction:column;align-items:flex-start;gap:4px}',
 
-			/* ================= 链路选择双卡片 ================= */
-			'.h5net-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}',
-			'.h5net-card{',
-				'position:relative;display:flex;flex-direction:column;padding:18px;',
-				'background:var(--h5-card-bg);border:1.5px solid var(--h5-card-border);border-radius:18px;',
+			/* ================= 出口卡片 ================= */
+			'.h5net .h5net-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}',
+			'.h5net .h5net-card{',
+				'position:relative;display:flex;flex-direction:column;padding:20px;',
+				'background:var(--h5-card-bg);border:1.5px solid var(--h5-card-border);border-radius:20px;',
 				'box-shadow:var(--h5-card-shadow);cursor:pointer;user-select:none;',
-				'transition:all .22s cubic-bezier(0.4,0,0.2,1);outline:none;',
+				'transition:transform .2s ease,border-color .2s ease,box-shadow .2s ease,opacity .2s ease;outline:none;',
 			'}',
-			'.h5net-card:hover{transform:translateY(-2px);box-shadow:0 14px 28px -5px rgba(0,0,0,0.08)}',
-			'.h5net-card.selected{border-color:var(--h5-blue);box-shadow:0 0 0 2px var(--h5-blue-glow)}',
-			'.h5net-card.active{border-color:var(--h5-green);box-shadow:0 0 0 2px var(--h5-green-glow)}',
-			'.h5net-card.unselected{opacity:0.75}',
-			'.h5net-cardtop{display:flex;align-items:center;justify-content:space-between;gap:12px}',
-			'.h5net-name{display:flex;align-items:center;gap:14px}',
-			'.h5net-icon{',
-				'width:46px;height:46px;display:grid;place-items:center;border-radius:14px;',
-				'background:var(--h5-blue-soft);color:var(--h5-blue);transition:all .3s;',
+			'@media(hover:hover){.h5net .h5net-card:hover{transform:translateY(-2px);box-shadow:0 16px 34px -14px rgba(15,23,42,0.22)}}',
+			'.h5net .h5net-card:focus-visible{outline:3px solid var(--h5-blue-glow);outline-offset:2px}',
+			'.h5net .h5net-card.selected{border-color:var(--h5-blue);box-shadow:0 0 0 3px var(--h5-blue-glow),var(--h5-card-shadow)}',
+			'.h5net .h5net-card.active{border-color:var(--h5-green);box-shadow:0 0 0 3px var(--h5-green-glow),var(--h5-card-shadow)}',
+			'.h5net .h5net-card.unselected{opacity:0.86}',
+			'.h5net .h5net-card.loading{cursor:default;pointer-events:none}',
+			'.h5net .h5net-card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px;font-size:15px;font-weight:700}',
+			'.h5net .h5net-card-body{display:flex;align-items:center;gap:8px}',
+			'.h5net .h5net-cardtop{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}',
+			'.h5net .h5net-name{display:flex;align-items:center;gap:12px;min-width:0}',
+			'.h5net .h5net-icon{',
+				'width:50px;height:50px;flex:none;display:grid;place-items:center;border-radius:15px;',
+				'background:var(--h5-blue-soft);color:var(--h5-blue);transition:background .25s,color .25s;',
 			'}',
-			'.h5net-card.modem .h5net-icon{background:var(--h5-cyan-soft);color:var(--h5-cyan)}',
-			'.h5net-icon.tone-pending{background:var(--h5-amber-soft);color:var(--h5-amber)}',
-			'.h5net-icon.tone-down{background:var(--h5-red-soft);color:var(--h5-red)}',
-			'.h5net-icon.tone-off{background:rgba(148,163,184,0.12);color:#94a3b8}',
-			'.h5net-name h3{margin:0 0 3px;font-size:16px;font-weight:700;color:var(--h5-text-main)}',
-			'.h5net-role{color:var(--h5-text-muted);font-size:12px;font-weight:500}',
-			'.h5net-card.selected .h5net-role{color:var(--h5-blue);font-weight:700}',
-			'.h5net-card.active .h5net-role{color:var(--h5-green);font-weight:700}',
-			'.h5net-state{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:var(--h5-red);white-space:nowrap}',
-			'.h5net-state:before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}',
-			'.h5net-state.up{color:var(--h5-green);text-shadow:0 0 8px var(--h5-green-soft)}',
-			'.h5net-state.up:before{box-shadow:0 0 8px currentColor;animation:h5-beacon 1.8s infinite}',
-			'.h5net-state.pending{color:var(--h5-amber)}',
-			'.h5net-state.idle{color:var(--h5-text-muted)}',
-			'.h5net-protos{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}',
-			'.h5net-proto{',
-				'padding:5px 10px;border-radius:8px;background:rgba(148,163,184,0.1);',
-				'font-size:11.5px;font-weight:600;color:var(--h5-text-sub);',
+			'.h5net .h5net-card.modem .h5net-icon{background:var(--h5-cyan-soft);color:var(--h5-cyan)}',
+			'.h5net .h5net-icon.tone-pending{background:var(--h5-amber-soft);color:var(--h5-amber)}',
+			'.h5net .h5net-icon.tone-down{background:var(--h5-red-soft);color:var(--h5-red)}',
+			'.h5net .h5net-icon.tone-off{background:rgba(148,163,184,0.14);color:#94a3b8}',
+			'.h5net .h5net-icon svg{width:36px;height:36px}',
+			'.h5net .h5net-name h3{margin:0 0 4px;font-size:16px;font-weight:750;line-height:1.3;color:var(--h5-text-main)}',
+			'.h5net .h5net-role{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;background:var(--h5-surface-subtle);color:var(--h5-text-sub);font-size:11.5px;font-weight:650;line-height:1.45}',
+			'.h5net .h5net-card.selected .h5net-role{background:var(--h5-blue-soft);color:var(--h5-blue);font-weight:700}',
+			'.h5net .h5net-card.active .h5net-role{background:var(--h5-green-soft);color:var(--h5-green);font-weight:700}',
+			'.h5net .h5net-state{display:inline-flex;align-items:center;gap:6px;flex:none;padding:4px 10px;border-radius:999px;background:var(--h5-red-soft);font-size:11.5px;font-weight:700;color:var(--h5-red);white-space:nowrap}',
+			'.h5net .h5net-state:before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}',
+			'.h5net .h5net-state.up{background:var(--h5-green-soft);color:var(--h5-green)}',
+			'.h5net .h5net-state.up:before{box-shadow:0 0 0 3px var(--h5-green-soft);animation:h5-beacon 1.8s infinite}',
+			'.h5net .h5net-state.pending{background:var(--h5-amber-soft);color:var(--h5-amber)}',
+			'.h5net .h5net-state.idle{background:rgba(148,163,184,0.14);color:#64748b}',
+			'.h5net .h5net-protos{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}',
+			'.h5net .h5net-proto{',
+				'display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:9px;',
+				'background:var(--h5-surface-subtle);border:1px solid transparent;',
+				'font-size:12px;font-weight:650;color:var(--h5-text-sub);line-height:1.35;',
 			'}',
-			'.h5net-proto.current{background:var(--h5-green-soft);color:var(--h5-green)}',
-			'.h5net-proto.dead{background:var(--h5-red-soft);color:var(--h5-red)}',
-			'.h5net-device-row{',
-				'display:flex;align-items:center;gap:10px;margin-top:14px;padding-top:12px;',
+			'.h5net .h5net-proto.current{background:var(--h5-green-soft);color:var(--h5-green);border-color:rgba(5,150,105,0.18)}',
+			'.h5net .h5net-proto.dead{background:var(--h5-red-soft);color:var(--h5-red);border-color:rgba(220,38,38,0.16)}',
+			'.h5net .h5net-healthrow{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;font-size:11.5px;color:var(--h5-text-muted)}',
+			'.h5net .h5net-health{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:999px;background:var(--h5-surface-subtle);color:var(--h5-text-sub);font-weight:650}',
+			'.h5net .h5net-health:before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.7}',
+			'.h5net .h5net-health.up{background:var(--h5-green-soft);color:var(--h5-green)}',
+			'.h5net .h5net-health.down{background:var(--h5-red-soft);color:var(--h5-red)}',
+			'.h5net .h5net-health.unknown{color:var(--h5-text-muted)}',
+			'.h5net .h5net-device-row{',
+				'display:flex;align-items:center;gap:10px;margin-top:12px;padding-top:12px;',
 				'border-top:1px dashed var(--h5-card-border);',
 			'}',
-			'.h5net-device-row label{font-size:12px;font-weight:600;color:var(--h5-text-sub);white-space:nowrap}',
-			'.h5net-device-empty{font-size:12px;color:var(--h5-text-muted);font-style:italic}',
-			'.h5net-device-row select{',
-				'flex:1;padding:7px 10px;border:1px solid var(--h5-card-border);border-radius:8px;',
-				'background:var(--h5-card-bg);font-size:12.5px;font-weight:600;color:var(--h5-text-main);',
-				'cursor:pointer;outline:none;transition:border-color .15s;',
+			'.h5net .h5net-device-row label{font-size:12px;font-weight:650;color:var(--h5-text-sub);white-space:nowrap}',
+			'.h5net .h5net-device-empty{font-size:12px;color:var(--h5-text-muted);font-style:italic}',
+			'.h5net .h5net-device-row select{',
+				'flex:1;min-width:0;min-height:38px;padding:7px 10px;border:1px solid var(--h5-card-border-strong);border-radius:9px;',
+				'background:var(--h5-card-bg);font-size:12.5px;font-weight:650;color:var(--h5-text-main);',
+				'cursor:pointer;outline:none;transition:border-color .15s,box-shadow .15s;',
 			'}',
-			'.h5net-device-row select:focus{border-color:var(--h5-blue);box-shadow:0 0 0 2px var(--h5-blue-glow)}',
-			'.h5net-cardfoot{',
-				'margin-top:12px;padding-top:10px;border-top:1px dashed var(--h5-card-border);',
-				'display:flex;flex-wrap:wrap;gap:8px;align-items:center;',
+			'.h5net .h5net-device-row select:focus{border-color:var(--h5-blue);box-shadow:0 0 0 3px var(--h5-blue-glow)}',
+			'.h5net .h5net-cardfoot{margin-top:14px;padding-top:14px;border-top:1px dashed var(--h5-card-border);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.18fr);gap:10px;align-items:stretch}',
+			'.h5net .h5net-pick,.h5net .h5net-link{',
+				'min-height:40px;display:inline-flex;align-items:center;justify-content:center;text-align:center;',
+				'padding:8px 10px;border-radius:10px;cursor:pointer;font:inherit;font-size:12.5px;font-weight:700;',
+				'line-height:1.3;transition:background .18s,color .18s,border-color .18s,box-shadow .18s;',
 			'}',
-			'.h5net-link{',
-				'border:0;background:rgba(59,130,246,0.08);padding:5px 12px;color:var(--h5-blue);',
-				'font-size:12px;font-weight:600;cursor:pointer;border-radius:6px;transition:all .18s;',
-			'}',
-			'.h5net-link:hover{background:var(--h5-blue);color:#fff}',
-			'.h5net-link[disabled]{background:transparent;color:var(--h5-text-muted);cursor:default}',
-			'.h5net-pick{',
-				'flex:1 1 auto;min-width:124px;padding:8px 12px;border-radius:8px;cursor:pointer;',
-				'font:inherit;font-size:12.5px;font-weight:600;text-align:center;',
-				'border:1px solid var(--h5-blue);background:var(--h5-blue-soft);color:var(--h5-blue);',
-				'transition:background .18s,color .18s,border-color .18s;',
-			'}',
-			'.h5net-pick:hover{background:var(--h5-blue);color:#fff}',
-			'.h5net-pick.is-on{',
-				'border-color:var(--h5-green);background:var(--h5-green-soft);color:var(--h5-green);cursor:default;',
-			'}',
-			'.h5net-pick[disabled]{opacity:.75;cursor:default}',
+			'.h5net .h5net-pick{border:1px solid var(--h5-blue);background:var(--h5-blue-soft);color:var(--h5-blue)}',
+			'@media(hover:hover){.h5net .h5net-pick:hover:not([disabled]){background:var(--h5-blue);color:#fff}}',
+			'.h5net .h5net-pick.is-on{border-color:var(--h5-green);background:var(--h5-green-soft);color:var(--h5-green);cursor:default}',
+			'.h5net .h5net-link{border:1px solid var(--h5-amber-border);background:var(--h5-amber-soft);color:var(--h5-amber)}',
+			'@media(hover:hover){.h5net .h5net-link:hover:not([disabled]){background:var(--h5-amber);border-color:var(--h5-amber);color:#fff}}',
+			'.h5net .h5net-link.priority{border-color:var(--h5-red);background:var(--h5-red-soft);color:var(--h5-red);box-shadow:0 0 0 2px rgba(220,38,38,0.08)}',
+			'@media(hover:hover){.h5net .h5net-link.priority:hover:not([disabled]){background:var(--h5-red);border-color:var(--h5-red);color:#fff}}',
+			'.h5net .h5net-link.is-on{border-color:var(--h5-green);background:var(--h5-green-soft);color:var(--h5-green);cursor:default;box-shadow:none}',
+			'.h5net .h5net-pick[disabled],.h5net .h5net-link[disabled]{opacity:.62;cursor:default;box-shadow:none}',
+			'.h5net .h5net-pick.is-on[disabled],.h5net .h5net-link.is-on[disabled]{opacity:1;cursor:default}',
+			'.h5net .h5net-pick:focus-visible,.h5net .h5net-link:focus-visible{outline:3px solid var(--h5-blue-glow);outline-offset:2px}',
 
-			/* ================= 底部状态栏与控制按钮 ================= */
-			'.h5net-foot{',
-				'display:flex;justify-content:space-between;align-items:center;gap:16px;',
-				'margin-top:16px;padding:16px 20px;border-radius:16px;',
+			/* ================= 底部状态与操作区 ================= */
+			'.h5net .h5net-foot{',
+				'display:flex;flex-direction:column;gap:12px;',
+				'margin-top:16px;padding:16px 20px;border-radius:18px;',
 				'background:var(--h5-card-bg);border:1px solid var(--h5-card-border);box-shadow:var(--h5-card-shadow);',
 			'}',
-			'.h5net-meta{display:flex;flex-wrap:wrap;gap:14px;color:var(--h5-text-sub);font-size:12px}',
-			'.h5net-meta b{font-weight:700;color:var(--h5-text-main)}',
-			'.h5net-meta .off{color:var(--h5-amber)}',
-			'.h5net-buttons{display:flex;gap:10px;flex-shrink:0;flex-wrap:wrap}',
-			'.h5net-buttons .cbi-button{min-width:110px;padding:8px 16px;border-radius:8px;font-weight:600}',
-			'.h5net-switch-on{background:var(--h5-green,#16a34a);color:#fff;border-color:transparent}',
-			'.h5net-switch-off{background:var(--h5-amber);color:#fff;border-color:transparent}',
+			'.h5net .h5net-footinfo{display:flex;align-items:center;justify-content:space-between;gap:10px 16px;flex-wrap:wrap}',
+			'.h5net .h5net-meta{display:flex;flex-wrap:wrap;gap:6px 14px;color:var(--h5-text-sub);font-size:12px;line-height:1.6}',
+			'.h5net .h5net-meta > span{display:inline-flex;align-items:center;gap:3px}',
+			'.h5net .h5net-meta b{font-weight:700;color:var(--h5-text-main)}',
+			'.h5net .h5net-meta .off{color:var(--h5-amber)}',
+			'.h5net .h5net-sync{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:var(--h5-green-soft);color:var(--h5-green);font-size:11.5px;font-weight:700;white-space:nowrap}',
+			'.h5net .h5net-sync.is-dirty{background:var(--h5-amber-soft);color:var(--h5-amber)}',
+			'.h5net .h5net-priority-tip{padding:8px 11px;border-radius:10px;background:var(--h5-amber-soft);color:var(--h5-amber);font-size:12px;line-height:1.5}',
+			'.h5net .h5net-buttons{display:flex;justify-content:flex-end;align-items:center;gap:10px;flex-wrap:wrap;padding-top:12px;border-top:1px dashed var(--h5-card-border)}',
+			'.h5net .h5net-buttons .cbi-button{min-width:112px;min-height:40px;padding:9px 16px;border-radius:10px;font-weight:700;font-size:13px;box-shadow:none}',
+			'.h5net .h5net-buttons .cbi-button:disabled{opacity:.48;cursor:not-allowed}',
+			'.h5net .h5net-buttons .h5net-apply{background:#2563eb;border:1px solid #2563eb;color:#fff;box-shadow:0 5px 14px -6px var(--h5-blue-glow)}',
+			'@media(hover:hover){.h5net .h5net-buttons .h5net-apply:hover:not([disabled]){background:#1d4ed8;border-color:#1d4ed8}}',
+			'.h5net .h5net-switch-on{background:var(--h5-green-soft);color:var(--h5-green);border:1px solid rgba(5,150,105,0.24)}',
+			'.h5net .h5net-switch-off{background:var(--h5-amber-soft);color:var(--h5-amber);border:1px solid var(--h5-amber-border)}',
 
-			/* ================= 动效：只保留 hero 图标需要的少量关键帧 ================= */
-			'@keyframes h5-beacon{0%,100%{opacity:1;transform:scale(1)}50%{opacity:0.4;transform:scale(1.2)}}',
+			/* ================= 动效：hero / 卡片图标 ================= */
+			'@keyframes h5-beacon{0%,100%{opacity:1;transform:scale(1)}50%{opacity:0.45;transform:scale(1.18)}}',
 			'@keyframes h5-dash{to{stroke-dashoffset:-24}}',
 			'@keyframes h5-pulse{0%,100%{opacity:0.35}50%{opacity:1}}',
 			'@keyframes h5-wave{0%,100%{opacity:0.25;transform:scale(0.92)}50%{opacity:1;transform:scale(1.05)}}',
 			'@keyframes h5-ring{to{transform:rotate(360deg)}}',
-
 			'.h5net .svg-dash{animation:h5-dash 1.2s linear infinite}',
 			'.h5net .svg-dash-fast{animation:h5-dash 0.8s linear infinite}',
 			'.h5net .svg-pulse{animation:h5-pulse 1.6s ease-in-out infinite}',
 			'.h5net .svg-wave{transform-origin:center;animation:h5-wave 1.6s ease-in-out infinite}',
 			'.h5net .svg-wave2{animation-delay:.35s}',
 			'.h5net .svg-wave3{animation-delay:.7s}',
-
-			/* 状态停止动效：故障或离线时让动效平稳归于静止 */
 			'.h5net .is-idle svg *,.h5net .tone-down svg *,.h5net .tone-off svg *{animation:none!important}',
 
-			/* ================= 切换进度 (后台任务) ================= */
-			'.h5net-switch{',
-				'margin-top:12px;padding:14px 18px;border-radius:14px;',
-				'background:var(--h5-card-bg);border:1px solid var(--h5-card-border);',
-				'box-shadow:var(--h5-card-shadow);',
-				'}',
-			'.h5net-switch.busy{border-color:var(--h5-blue)}',
-			'.h5net-switch.failed{border-color:var(--h5-red)}',
-			'.h5net-switch-head{display:flex;align-items:center;gap:9px;font-size:13.5px;font-weight:700;color:var(--h5-text-main)}',
-			'.h5net-switch-head .spin{width:13px;height:13px;border-radius:50%;border:2px solid var(--h5-blue);border-top-color:transparent;animation:h5-ring .8s linear infinite}',
-			'.h5net-switch-head .dot-ok{width:9px;height:9px;border-radius:50%;background:var(--h5-green)}',
-			'.h5net-switch-head .dot-fail{width:9px;height:9px;border-radius:50%;background:var(--h5-red)}',
-			'.h5net-switch-meta{margin-top:6px;color:var(--h5-text-sub);font-size:12px;line-height:1.7;word-break:break-all}',
-			'.h5net-switch-meta code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11.5px}',
-			'.h5net-switch-steps{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}',
-			'.h5net-switch-step{',
-				'padding:3px 9px;border-radius:999px;font-size:11.5px;font-weight:600;',
-				'background:rgba(148,163,184,0.14);color:var(--h5-text-muted);',
-				'}',
-			'.h5net-switch-step.done{background:var(--h5-green-soft);color:#047857}',
-			'.h5net-switch-step.active{background:var(--h5-blue);color:#fff;animation:h5-pulse 1.4s ease-in-out infinite}',
-			'.h5net-switch-step.failed{background:var(--h5-red-soft);color:var(--h5-red)}',
-			'.h5net-switch-actions{margin-top:10px;display:flex;justify-content:flex-end}',
+			/* ================= 切换进度 ================= */
+			'.h5net .h5net-switch{margin:0 0 16px;padding:14px 18px;border-radius:16px;background:var(--h5-card-bg);border:1px solid var(--h5-card-border);box-shadow:var(--h5-card-shadow)}',
+			'.h5net .h5net-switch.busy{border-color:var(--h5-blue)}',
+			'.h5net .h5net-switch.failed{border-color:var(--h5-red)}',
+			'.h5net .h5net-switch-head{display:flex;align-items:center;gap:9px;font-size:13.5px;font-weight:700;color:var(--h5-text-main)}',
+			'.h5net .h5net-switch-head .spin{width:14px;height:14px;border-radius:50%;border:2px solid var(--h5-blue);border-top-color:transparent;animation:h5-ring .8s linear infinite}',
+			'.h5net .h5net-switch-head .dot-ok{width:9px;height:9px;border-radius:50%;background:var(--h5-green)}',
+			'.h5net .h5net-switch-head .dot-fail{width:9px;height:9px;border-radius:50%;background:var(--h5-red)}',
+			'.h5net .h5net-switch-meta{margin-top:6px;color:var(--h5-text-sub);font-size:12px;line-height:1.7;word-break:break-word}',
+			'.h5net .h5net-switch-meta code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11.5px}',
+			'.h5net .h5net-switch-meta span{display:inline-block;margin-right:12px}',
+			'.h5net .h5net-switch-steps{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}',
+			'.h5net .h5net-switch-step{padding:4px 9px;border-radius:999px;font-size:11.5px;font-weight:650;background:var(--h5-surface-subtle);color:var(--h5-text-muted)}',
+			'.h5net .h5net-switch-step.done{background:var(--h5-green-soft);color:var(--h5-green)}',
+			'.h5net .h5net-switch-step.active{background:#2563eb;color:#fff;animation:h5-pulse 1.4s ease-in-out infinite}',
+			'.h5net .h5net-switch-step.failed{background:var(--h5-red-soft);color:var(--h5-red)}',
+			'.h5net .h5net-switch-actions{margin-top:10px;display:flex;justify-content:flex-end}',
 
 			/* ================= 设备映射来源徽标 ================= */
-			'.h5net-dev-src{',
-				'font-size:11px;padding:2px 8px;border-radius:6px;white-space:nowrap;',
-				'background:rgba(148,163,184,0.12);color:var(--h5-text-sub);font-weight:600;',
-			'}',
+			'.h5net .h5net-dev-src{font-size:11px;padding:2px 8px;border-radius:6px;white-space:nowrap;background:var(--h5-surface-subtle);color:var(--h5-text-sub);font-weight:650}',
 
+			'@media(prefers-color-scheme:dark){.h5net .h5net-pick:hover:not([disabled]),.h5net .h5net-link:hover:not([disabled]){color:#0f172a}}',
+			'[data-theme="dark"] .h5net .h5net-pick:hover:not([disabled]),[data-theme="dark"] .h5net .h5net-link:hover:not([disabled]){color:#0f172a}',
 			/* ================= 响应式排版 ================= */
 			'@media(max-width:960px){',
-				'.h5net .h5net-hero{grid-template-columns:1fr;gap:16px}',
-				'.h5net .hero-div{width:100%;height:1px;margin:8px 0;background:linear-gradient(90deg,transparent,var(--h5-card-border),transparent)}',
+				'.h5net .h5net-hero{grid-template-columns:1fr;gap:16px;padding:18px 18px 16px}',
+				'.h5net .hero-div{width:100%;height:1px;margin:2px 0 4px;background:linear-gradient(90deg,transparent,var(--h5-card-border-strong),transparent)}',
+			'}',
+			'@media(max-width:720px){',
+				'.h5net .h5net-grid{grid-template-columns:1fr}',
+				'.h5net .h5net-footinfo{flex-direction:column;align-items:flex-start}',
+				'.h5net .h5net-buttons{flex-direction:column;align-items:stretch}',
+				'.h5net .h5net-buttons .cbi-button{width:100%}',
 			'}',
 			'@media(max-width:640px){',
-				'.h5net-grid{grid-template-columns:1fr}',
-				'.h5net-foot{flex-direction:column;align-items:stretch}',
-				'.h5net-buttons{flex-direction:column}',
-				'.h5net-buttons .cbi-button{width:100%}',
-				'.h5net .hero-hint{display:none}',
+				'.h5net .h5net-hero{padding:16px 14px;border-radius:18px}',
+				'.h5net .hero-slot{align-items:flex-start;gap:12px}',
+				'.h5net .hero-svgbox{width:48px;height:48px;border-radius:14px}',
+				'.h5net .hero-svgbox svg{width:38px;height:38px}',
+				'.h5net .hero-title{font-size:15px}',
+				'.h5net .hero-hint{display:block;white-space:normal}',
+				'.h5net .hero-meta > span:nth-child(2){display:none}',
+				'.h5net .h5net-card{padding:16px;border-radius:18px}',
+				'.h5net .h5net-cardtop{flex-wrap:wrap}',
+				'.h5net .h5net-cardfoot{grid-template-columns:1fr}',
+				'.h5net .h5net-foot{padding:14px}',
+				'.h5net .h5net-note{padding:12px 14px}',
 			'}'
 		].join(''));
 	},
+
 	// 卡片主图标：高精细动态 SVG
 	iconSvg: function(kind) {
 		if (kind === 'modem') {
@@ -495,7 +532,7 @@ return view.extend({
 	exitCard: function(data) {
 		var v = this.exitVerdict(data);
 		var card = E('article', {
-			'class': 'h5net-hero' + (v.idle ? ' is-idle' : '')
+			'class': 'h5net-hero hero-' + v.tone + (v.idle ? ' is-idle' : '')
 		});
 
 		card.appendChild(this.egressSlot(data));
@@ -537,7 +574,7 @@ return view.extend({
 			return (order.length > 1 ? (i + 1) + '. ' : '') + self.exitLabel(k);
 		}).join(' ➔ ');
 
-		var hint = _('点击下方卡片可快速切换首选出口；“仅用此出口”将移出备选路由。');
+		var hint = _('点击卡片或“设为首选出口”调整主备；“仅用此出口”会立即独占该出口（最高优先级，可抢占正在进行的切换）。');
 
 		var slot = E('div', { 'class': 'hero-slot hero-egress' });
 		var box = E('div', { 'class': 'hero-svgbox' });
@@ -667,6 +704,15 @@ return view.extend({
 		return { label: _('链路离线'), cls: '' };
 	},
 
+	healthState: function(data, kind) {
+		if (data.health_check !== '1')
+			return { cls: 'unknown', text: _('健康探测未启用') };
+		var raw = data[kind + '_health'];
+		if (raw === '1') return { cls: 'up', text: _('健康探测正常') };
+		if (raw === '0') return { cls: 'down', text: _('健康探测异常') };
+		return { cls: 'unknown', text: _('健康探测待定') };
+	},
+
 	selectRoute: function(kind, ev) {
 		if (ev) ev.preventDefault();
 		if (this.applying || this.switchRunning()) return;
@@ -718,16 +764,20 @@ return view.extend({
 		});
 	},
 
+	// “仅用此出口”是最高优先级的手动动作：点击即下发，不允许被“正在切换/
+	// 正在应用/按钮禁用”挡住。后端用 gen 协议让新请求抢占在飞任务，这里只需
+	// 立即把目标模式记进状态下发并持续轮询，而不是等底部“保存并应用策略”。
 	selectOnly: function(kind, ev) {
 		if (ev) { ev.preventDefault(); ev.stopPropagation(); }
-		if (this.applying || this.switchRunning()) return;
+		if (this.guardReady()) return;
 
 		var next = kind === 'modem' ? 'modem_only' : 'wan_only';
-		if (this.pendingMode === next) return;
+		if (this.applying && this.applyingPriorityMode === next) return;
 
 		this.selecting = true;
 		this.pendingMode = next;
 		this.repaint();
+		return this.applySelection({ priority: true });
 	},
 
 	cardKeydown: function(kind, ev) {
@@ -809,14 +859,19 @@ return view.extend({
 		var order = this.modeOrder(this.pendingMode);
 		var selected = order.indexOf(kind) > -1;
 		var isOnly = order.length === 1 && selected;
-		// selected 表示"在链路上"，两种 first_* 模式下两条链路都为真；主选的判据是
+		// selected 表示“在链路上”，两种 first_* 模式下两条链路都为真；主选的判据是
 		// 排序里的第一位，卡片上的主备按钮用这个。
 		var primary = order[0] === kind;
 		var active4 = data.active4 === kind;
 		var active6 = data.active6 === kind;
 		var state = this.connectionState(data, kind);
+		var health = this.healthState(data, kind);
+		var busy = this.switchBusy(data) || this.applying;
 		var cls = 'h5net-card ' + (modem ? 'modem' : 'wan') + (selected ? ' selected' : ' unselected') + ((active4 || active6) ? ' active' : '')
-			+ (this.switchBusy(this.liveData) ? ' switching' : '');
+			+ (busy ? ' switching' : '');
+		var onlyTitle = isOnly ? _('当前已是唯一出口，备用链路已隔离')
+			: (busy ? _('立即设为唯一出口并抢占当前切换任务（最高优先级）')
+				: _('将该链路设为唯一出口，另一条链路将被完全隔离，无自动故障切换保护'));
 
 		var iconBox = E('div', { 'class': 'h5net-icon ' + this.iconTone(state) });
 		iconBox.innerHTML = this.iconSvg(kind);
@@ -847,25 +902,26 @@ return view.extend({
 					'class': 'h5net-proto' + (active6 ? ' current' : (ready6 === '1' ? '' : ' dead'))
 				}, active6 ? _('● IPv6 正在通信') : (ready6 === '1' ? _('○ IPv6 就绪') : _('✕ IPv6 不可用')))
 			]),
+			E('div', { 'class': 'h5net-healthrow' }, [
+				E('span', {}, _('链路健康')),
+				E('span', { 'class': 'h5net-health ' + health.cls }, health.text)
+			]),
 			this.deviceDropdown(kind),
 			E('div', { 'class': 'h5net-cardfoot' }, [
-				// 主备是一个明确的选择，不该只能靠"点整张卡片"完成：卡片上直接给出
-				// 按钮。点了就是把这条链路设为首选，另一条自动降为热备用，与点击卡片
-				// 等价，但把"这里可以选主备"写在了脸上。
 				E('button', {
 					'class': 'h5net-pick' + (primary ? ' is-on' : ''),
 					'type': 'button',
 					'title': _('将这条链路设为首选出口并立即生效，另一条链路作为热备用'),
-					'disabled': (primary || this.applying || this.switchBusy(data)) ? 'disabled' : null,
+					'disabled': (primary || this.applying || this.switchBusy(data) || !this.statusReady) ? 'disabled' : null,
 					'click': L.bind(this.pickPrimary, this, kind)
 				}, primary ? (isOnly ? _('★ 当前唯一出口') : _('★ 当前首选出口')) : _('设为首选出口')),
 				E('button', {
-					'class': 'h5net-link',
+					'class': 'h5net-link h5net-only' + (isOnly ? ' is-on' : '') + ((busy && !isOnly) ? ' priority' : ''),
 					'type': 'button',
-					'title': _('将该链路设为唯一出口，另一条链路将被完全隔离，无自动故障切换保护'),
-					'disabled': (this.applying || isOnly) ? 'disabled' : null,
+					'title': onlyTitle,
+					'disabled': (isOnly || !this.statusReady) ? 'disabled' : null,
 					'click': L.bind(this.selectOnly, this, kind)
-				}, isOnly ? _('当前为独占出口') : _('仅用此出口 (移除备用)'))
+				}, isOnly ? _('当前为独占出口') : _('仅用此出口'))
 			])
 		]);
 	},
@@ -888,7 +944,41 @@ return view.extend({
 		if (active === 'none') {
 			return { text: _('⚠️ 未发现任何可用的默认出口网关，请检查物理网线或 SIM 卡射频注网状态。'), cls: 'h5net-note alert' };
 		}
+		if (active === 'other') {
+			// FIB 上的默认路由由插件之外的对象持有。后端给出三个独立字段
+			// （external_route_source / external_physical_owner），前端如实拆开
+			// 展示，不猜测、不替代后端判断。
+			var SOURCE_LABELS = {
+				'tun': _('VPN/TUN 隧道'),
+				'mwan3': 'mwan3',
+				'daed': 'daed (eBPF)',
+				'sing-box': 'sing-box',
+				'openclash': 'OpenClash',
+				'clash': 'Clash',
+				'passwall': 'PassWall',
+				'homeproxy': 'HomeProxy'
+			};
+			var src = data.external_route_source || 'unknown';
+			var srcLabel = SOURCE_LABELS[src] || _('未识别的外部路由来源');
+			var owner = data.external_physical_owner || 'none';
+			var ownerLabel = (owner === 'wan') ? _('有线 WAN')
+				: (owner === 'modem') ? _('5G 模组')
+					: (owner === 'other') ? _('未映射接口')
+						: _('无法定位');
+			var carrierDev = (this.deviceMap || {})[owner] || '';
+			return {
+				text: [
+					E('span', {}, _('检测到外部路由正在上层调度数据流量（来源：%s）。本插件继续监管物理出口与主备切换，不会改动外部路由自身的路由表。').format(srcLabel)),
+					E('span', {}, _('当前路由来源：%s').format(srcLabel)),
+					E('span', {}, _('当前实际物理承载：%s%s').format(ownerLabel, carrierDev ? ' (' + carrierDev + ')' : ''))
+				],
+				cls: 'h5net-note warn multi'
+			};
+		}
 		if (mode === 'wan_only' || mode === 'modem_only') {
+			if (active === preferred) {
+				return { text: _('🔒 手动独占模式：当前仅使用 %s，另一条链路已隔离，不会自动接替。').format(this.exitLabel(preferred)), cls: 'h5net-note ok' };
+			}
 			return { text: _('ℹ️ 当前处于单链路独占模式（%s）。容灾备选路由已停用，链路中断将直接离线。').format(this.exitLabel(preferred)), cls: 'h5net-note warn' };
 		}
 		if (active === fallback && active6 === 'none') {
@@ -901,40 +991,9 @@ return view.extend({
 			return { text: _('IPv4 正经由首选 %s 传输。该出口暂无 IPv6 连通性，备用出口 IPv6 被策略性封锁以确保同路。').format(this.exitLabel(preferred)), cls: 'h5net-note' };
 		}
 		if (active === preferred) {
-			return { text: _('✔ 双栈网络畅通：IPv4 与 IPv6 均稳定经由首选出口 %s 发送，热备链路就绪。').format(this.exitLabel(preferred)), cls: 'h5net-note' };
+			return { text: _('✔ 双栈网络畅通：IPv4 与 IPv6 均稳定经由首选出口 %s 发送，热备链路就绪。').format(this.exitLabel(preferred)), cls: 'h5net-note ok' };
 		}
-		// 走到这里 active 只能是 'other'：FIB 上的默认路由由插件之外的对象持有。
-		// 旧文案只甩一句"被外部系统接管"，无法回答用户最关心的问题——流量实际
-		// 从哪个物理口出去。后端现在给出三个独立字段（external_route_source：
-		// 谁在调度；external_physical_owner：哪个物理口承载），前端如实拆开
-		// 展示，不猜测、不替代后端判断。外部路由只享有调度权，物理出口的主备
-		// 监管仍归本插件，文案里要把这一点说清楚。
-		var SOURCE_LABELS = {
-			'tun': _('VPN/TUN 隧道'),
-			'mwan3': 'mwan3',
-			'daed': 'daed (eBPF)',
-			'sing-box': 'sing-box',
-			'openclash': 'OpenClash',
-			'clash': 'Clash',
-			'passwall': 'PassWall',
-			'homeproxy': 'HomeProxy'
-		};
-		var src = data.external_route_source || 'unknown';
-		var srcLabel = SOURCE_LABELS[src] || _('未识别的外部路由来源');
-		var owner = data.external_physical_owner || 'none';
-		var ownerLabel = (owner === 'wan') ? _('有线 WAN')
-			: (owner === 'modem') ? _('5G 模组')
-			: (owner === 'other') ? _('未映射接口')
-			: _('无法定位');
-		var carrierDev = (this.deviceMap || {})[owner] || '';
-		return {
-			text: [
-				E('span', {}, _('检测到外部路由正在上层调度数据流量（来源：%s）。本插件继续监管物理出口与主备切换，不会改动外部路由自身的路由表。').format(srcLabel)),
-				E('span', {}, _('当前路由来源：%s').format(srcLabel)),
-				E('span', {}, _('当前实际物理承载：%s%s').format(ownerLabel, carrierDev ? ' (' + carrierDev + ')' : ''))
-			],
-			cls: 'h5net-note warn multi'
-		};
+		return { text: _('✔ 当前出口运行中：%s。').format(this.exitLabel(active)), cls: 'h5net-note ok' };
 	},
 
 	metaBar: function(data) {
@@ -1029,16 +1088,28 @@ return view.extend({
 
 	// 只承诺"任务已建好"或"设备上没有对应任务"，不承诺切换完成 —— 切换进度交给
 	// waitForSwitch() 的只读轮询。
-	requestSwitch: function(mode, genBefore, startedBefore) {
-		var guard = { gen: genBefore, mode: mode, started: startedBefore || '0' };
+	requestSwitch: function(mode, genBefore, startedBefore, opts) {
+		opts = opts || {};
+		var priority = !!opts.priority;
+		var guard = {
+			gen: genBefore,
+			mode: mode,
+			started: startedBefore || '0',
+			token: opts.token,
+			priority: priority
+		};
 
 		return this.fireRequest([ 'set', mode ]).then(L.bind(function(res) {
 			if (res && res.code === 3) {
-				ui.addNotification(null, E('p', _('已有切换任务在执行，本次请求已排队，稍后自动执行。')), 'info');
+				ui.addNotification(null, E('p', priority
+					? _('当前切换任务收到最高优先级请求：本次独占出口切换已排队，将立即接替执行。')
+					: _('已有切换任务在执行，本次请求已排队，稍后自动执行。')), 'info');
 				return this.waitForSwitch(90, guard);
 			}
 			if (res && res.code === 0) {
-				ui.addNotification(null, E('p', _('切换任务已启动，正在后台切换出口…')));
+				ui.addNotification(null, E('p', priority
+					? _('已下发最高优先级独占出口切换，正在立即切换/抢占当前任务…')
+					: _('切换任务已启动，正在后台切换出口…')));
 				return this.waitForSwitch(90, guard);
 			}
 			// 响应丢了，或者真的报错：两者都不能说明成功或失败，去设备上要准数。
@@ -1182,10 +1253,17 @@ return view.extend({
 	waitForSwitch: function(maxSeconds, guard) {
 		var deadline = Date.now() + (maxSeconds || 90) * 1000;
 		guard = guard || {};
+		var stale = L.bind(function() {
+			return guard.token != null && this.applyToken !== guard.token;
+		}, this);
 
 		return new Promise(L.bind(function(resolve) {
 			var tick = L.bind(function() {
+				if (stale()) { resolve(this.liveData); return; }
 				this.statusCommand().then(L.bind(function(res) {
+					// A newer priority request superseded this waiter: stop quietly
+					// without overwriting the live data selected by the newer request.
+					if (stale()) { resolve(this.liveData); return; }
 					this.liveData = this.parseStatus(res);
 					this.switchFastPoll = this.switchBusy(this.liveData);
 					this.repaint();
@@ -1198,6 +1276,7 @@ return view.extend({
 					var done = !this.switchBusy(this.liveData) && settled && (began || reached);
 					if (done) {
 						this.applying = false;
+						this.applyingPriorityMode = null;
 						this.selecting = false;
 						this.syncPollInterval();
 						this.repaint();
@@ -1211,6 +1290,7 @@ return view.extend({
 					if (Date.now() >= deadline) {
 						// 后台仍在执行：把控制权还给页面，任务由后端继续完成。
 						this.applying = false;
+						this.applyingPriorityMode = null;
 						this.syncPollInterval();
 						ui.addNotification(null, E('p',
 							_('切换任务仍在后台执行，页面将继续自动刷新结果。')), 'info');
@@ -1257,8 +1337,14 @@ return view.extend({
 			return;
 		}
 		if (state === 'COMMITTED') {
-			ui.addNotification(null, E('p',
-				_('切换完成：IPv4 与 IPv6 均已经由 %s 出口。').format(this.exitLabel(data.active4 || data.active6))));
+			var mode = data.mode || 'wan_first';
+			if (mode === 'wan_only' || mode === 'modem_only') {
+				ui.addNotification(null, E('p',
+					_('切换完成：当前已独占 %s 出口，备用链路已隔离。').format(this.exitLabel(mode === 'modem_only' ? 'modem' : 'wan'))));
+			} else {
+				ui.addNotification(null, E('p',
+					_('切换完成：IPv4 与 IPv6 均已经由 %s 出口。').format(this.exitLabel(data.active4 || data.active6))));
+			}
 		}
 	},
 
@@ -1316,9 +1402,18 @@ return view.extend({
 		return !this.statusReady;
 	},
 
-	applySelection: function() {
+	applySelection: function(opts) {
+		opts = opts || {};
+		var priority = !!opts.priority;
 		if (this.guardReady()) return;
-		if (this.applying || this.switchRunning()) return;
+
+		// 普通“保存并应用”仍然避免重复点击；但“仅用此出口”是手动最高优先
+		// 级覆盖，允许在自动切换/应用进行中再次下发，由后端 gen 协议抢占。
+		if (!priority) {
+			if (this.applying || this.switchRunning()) return;
+		} else if (this.applying && this.applyingPriorityMode === this.pendingMode) {
+			return;
+		}
 
 		var curWanDev = (this.deviceMap || {}).wan || '';
 		var curModemDev = (this.deviceMap || {}).modem || '';
@@ -1342,13 +1437,20 @@ return view.extend({
 		// 接口绑定是两次 UCI 写入，会立即返回；出口策略 `set` 只负责创建后台
 		// 任务后立刻返回，真正的切换在后台进行。所以这里先写接口映射，再发起切换
 		// 并轮询进度 —— 全程不阻塞页面，也不允许重复点击启动第二个切换。
+		// 独占出口优先动作会跳过接口映射写入（device map 需要拿锁，可能被在飞
+		// 任务拖住），把“尽快把策略切过去”放在第一位；未保存的映射仍留在底部
+		// 供用户之后单独保存。
 		var steps = [];
-		if (curWanDev !== newWanDev && newWanDev)
-			steps.push({ label: _('有线 WAN 接口'), args: [ 'set-device-map', 'wan', newWanDev ] });
-		if (curModemDev !== newModemDev && newModemDev)
-			steps.push({ label: _('5G 模组接口'), args: [ 'set-device-map', 'modem', newModemDev ] });
+		if (!priority) {
+			if (curWanDev !== newWanDev && newWanDev)
+				steps.push({ label: _('有线 WAN 接口'), args: [ 'set-device-map', 'wan', newWanDev ] });
+			if (curModemDev !== newModemDev && newModemDev)
+				steps.push({ label: _('5G 模组接口'), args: [ 'set-device-map', 'modem', newModemDev ] });
+		}
 
+		var token = this.applyToken = (this.applyToken || 0) + 1;
 		this.applying = true;
+		this.applyingPriorityMode = priority ? this.pendingMode : null;
 		this.switchDismissed = null;
 		this.repaint();
 
@@ -1365,21 +1467,30 @@ return view.extend({
 		});
 
 		return chain.then(L.bind(function() {
+			if (this.applyToken !== token) return;
 			this.selecting = false;
-			this.deviceDirty = false;
+			if (!priority) this.deviceDirty = false;
 			if (!modeChanged) {
 				ui.addNotification(null, E('p', _('接口映射已保存。')));
 				return this.refreshStatus().then(L.bind(function() {
-					this.applying = false;
+					if (this.applyToken === token) {
+						this.applying = false;
+						this.applyingPriorityMode = null;
+					}
 					this.repaint();
 				}, this));
 			}
 
 			var genBefore = ((this.liveData || {}).switch_gen) || '0';
 			var startedBefore = ((this.liveData || {}).switch_started) || '0';
-			return this.requestSwitch(this.pendingMode, genBefore, startedBefore);
+			return this.requestSwitch(this.pendingMode, genBefore, startedBefore, {
+				priority: priority,
+				token: token
+			});
 		}, this)).catch(L.bind(function(err) {
+			if (this.applyToken !== token) return;
 			this.applying = false;
+			this.applyingPriorityMode = null;
 			this.repaint();
 			ui.addNotification(null, E('p', _('配置应用失败：') + ' ' + (err.message || _('未知错误'))), 'danger');
 		}, this));
@@ -1393,10 +1504,14 @@ return view.extend({
 	// 所以这里改问设备：请求计数器有没有前进、有没有任务在跑、模式是不是已经是目标。
 	// 三者都不成立才判失败。
 	confirmRequestAccepted: function(genBefore, guard) {
-		var target = this.pendingMode;
+		var target = (guard && guard.mode) || this.pendingMode;
 		guard = guard || { gen: genBefore, mode: target, started: '0' };
+		if (guard.token != null && this.applyToken !== guard.token)
+			return Promise.resolve(this.liveData);
 
 		return this.statusCommand().then(L.bind(function(results) {
+			if (guard.token != null && this.applyToken !== guard.token)
+				return this.liveData;
 			var data = this.parseStatus(results);
 			var genNow = data.switch_gen || '0';
 			var accepted = (Number(genNow) > Number(genBefore)) ||
@@ -1421,10 +1536,13 @@ return view.extend({
 		if (this.guardReady()) return;
 		if (this.applying || this.switchRunning()) return;
 
+		var token = this.applyToken = (this.applyToken || 0) + 1;
 		this.applying = true;
+		this.applyingPriorityMode = null;
 		this.repaint();
 
 		return this.execStatus([ 'align' ]).then(L.bind(function(res) {
+			if (this.applyToken !== token) return null;
 			if (res.code !== 0) {
 				ui.addNotification(null, E('p',
 					_('对齐失败（返回码 %d）').format(res.code)), 'danger');
@@ -1433,7 +1551,9 @@ return view.extend({
 			ui.addNotification(null, E('p', _('已发起出口对齐，IPv6 正在对齐 IPv4 出口。')));
 			return this.waitForAlign(12);
 		}, this)).then(L.bind(function() {
+			if (this.applyToken !== token) return;
 			this.applying = false;
+			this.applyingPriorityMode = null;
 			return this.refreshStatus();
 		}, this));
 	},
@@ -1448,10 +1568,13 @@ return view.extend({
 	toggleEnabled: function() {
 		if (this.guardReady() || this.applying || this.switchRunning()) return;
 		var target = (this.liveData && this.liveData.enabled === '1') ? '0' : '1';
+		var token = this.applyToken = (this.applyToken || 0) + 1;
 		this.applying = true;
+		this.applyingPriorityMode = null;
 		this.repaint();
 
 		return this.execStatus([ 'set-enabled', target ]).then(L.bind(function(res) {
+			if (this.applyToken !== token) return null;
 			if (res.code !== 0) {
 				ui.addNotification(null, E('p',
 					_('切换插件开关失败（返回码 %d）').format(res.code)), 'danger');
@@ -1462,7 +1585,9 @@ return view.extend({
 				: _('插件已关闭，路由策略交还系统，默认路由已恢复。')));
 			return null;
 		}, this)).then(L.bind(function() {
+			if (this.applyToken !== token) return;
 			this.applying = false;
+			this.applyingPriorityMode = null;
 			return this.refreshStatus();
 		}, this));
 	},
@@ -1489,7 +1614,7 @@ return view.extend({
 		var buttons = [];
 		// 总开关始终可用（disabled 时它正是重新开启的入口），用醒目配色区分状态。
 		buttons.push(E('button', {
-			'class': 'cbi-button ' + (enabled ? 'h5net-switch-on' : 'h5net-switch-off'),
+			'class': 'cbi-button h5net-toggle ' + (enabled ? 'h5net-switch-on' : 'h5net-switch-off'),
 			'title': _('统一开启或关闭本插件；关闭时停止所有路由监管并恢复默认路由'),
 			'disabled': (loading || this.applying) ? 'disabled' : null,
 			'click': L.bind(this.toggleEnabled, this)
@@ -1502,9 +1627,9 @@ return view.extend({
 			}, _('⚡ 一键对齐双栈出口')));
 		}
 		buttons.push(E('button', {
-			'class': 'cbi-button cbi-button-apply',
+			'class': 'cbi-button cbi-button-apply h5net-apply',
 			'disabled': (loading || !dirty || this.applying || busy) ? 'disabled' : null,
-			'click': L.bind(this.applySelection, this)
+			'click': L.bind(function() { this.applySelection(); }, this)
 		}, busy ? _('切换执行中…') : (this.applying ? _('策略部署中…')
 			: (loading ? _('加载中…') : _('保存并应用策略')))));
 
@@ -1517,15 +1642,26 @@ return view.extend({
 			this.switchPanel(data)
 		].filter(function(node) { return node != null; });
 
+		var syncText = busy ? _('切换进行中 · 可抢占') : (dirty ? _('有未应用的更改') : _('策略已同步'));
+		var syncCls = 'h5net-sync' + ((dirty || busy) ? ' is-dirty' : '');
+		var footChildren = [
+			E('div', { 'class': 'h5net-footinfo' }, [
+				this.metaBar(data),
+				E('span', { 'class': syncCls }, syncText)
+			])
+		];
+		if (busy) {
+			footChildren.push(E('div', { 'class': 'h5net-priority-tip' },
+				_('切换进行中：点击任一“仅用此出口”可立即抢占并独占该出口（最高优先级）。')));
+		}
+		footChildren.push(E('div', { 'class': 'h5net-buttons' }, buttons));
+
 		return E('div', { 'class': 'h5net', id: 'h5net-status' }, sections.concat([
 			E('div', { 'class': 'h5net-grid' }, [
 				this.routeCard('wan', data),
 				this.routeCard('modem', data)
 			]),
-			E('div', { 'class': 'h5net-foot' }, [
-				this.metaBar(data),
-				E('div', { 'class': 'h5net-buttons' }, buttons)
-			])
+			E('div', { 'class': 'h5net-foot' }, footChildren)
 		]));
 	},
 
@@ -1552,6 +1688,7 @@ return view.extend({
 			(this.pendingDeviceMap || {}).modem,
 			(this.availableDevices || []).join(','),
 			this.applying ? '1' : '0',
+			this.applyingPriorityMode || '',
 			this.deviceDirty ? '1' : '0',
 		].join('\u0001');
 	},
@@ -1615,7 +1752,7 @@ return view.extend({
 	},
 
 	loadingCard: function(name) {
-		return E('article', { 'class': 'h5net-card' }, [
+		return E('article', { 'class': 'h5net-card loading' }, [
 			E('div', { 'class': 'h5net-card-head' }, [
 				E('b', {}, name),
 				E('span', { 'class': 'h5net-sk' }, _('读取中…'))
@@ -1653,6 +1790,8 @@ return view.extend({
 		this.pendingMode = this.liveData.mode;
 		this.selecting = false;
 		this.applying = false;
+		this.applyingPriorityMode = null;
+		this.applyToken = 0;
 		this.deviceDirty = false;
 
 		var dm = this.deviceMap || {};

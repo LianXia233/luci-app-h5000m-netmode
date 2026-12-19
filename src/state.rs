@@ -295,6 +295,16 @@ pub fn switch_in_progress() -> bool {
     pid > 0 && pid_alive(pid)
 }
 
+/// `switch_worker_in_progress`: a real switch task is running and will pick up
+/// a newer request through the gen protocol. An align/reconcile task can also
+/// publish a non-terminal state, but it never re-reads `requested_mode`; a
+/// manual `set` arriving during an align must therefore wait for the writer
+/// lock and run its own worker instead of being deferred to a task that will
+/// silently forget it.
+pub fn switch_worker_in_progress() -> bool {
+    switch_in_progress() && state_get("kind") == "switch"
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

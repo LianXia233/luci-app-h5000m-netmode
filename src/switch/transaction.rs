@@ -172,9 +172,17 @@ pub fn maintain_warm_routes(mode: Mode, snap: &LiveSnapshot, _cfg: &AppConfig) {
 pub fn verify_group_priority(
     snap: &LiveSnapshot,
     g: Group,
-    _cfg: &AppConfig,
+    cfg: &AppConfig,
 ) -> std::result::Result<(), String> {
     for fam in Family::ALL {
+        // strict=0: a capable IPv6 family with no committed route is an
+        // enhancement that is temporarily unavailable, not a reason to roll
+        // back the working IPv4 exit. verify_excluded_families still makes
+        // sure the standby's IPv6 route is parked so no split can occur.
+        if fam == Family::V6 && !cfg.strict_dual_stack && snap.group_route(g, Family::V6).is_none()
+        {
+            continue;
+        }
         let Some(dev) = routes::winner_dev(fam) else {
             if !crate::network::group_family_capable(snap, g, fam) {
                 continue;
@@ -212,6 +220,10 @@ pub fn verify_group_priority(
     // not change mid-switch, only metrics do.
     let other = g.other();
     for fam in Family::ALL {
+        if fam == Family::V6 && !cfg.strict_dual_stack && snap.group_route(g, Family::V6).is_none()
+        {
+            continue;
+        }
         let standby_devs: Vec<String> = snap.group_devs(other, fam).to_vec();
         if let Some(sm) = routes::slot_metric(fam, other, &standby_devs) {
             if let Some(w) = routes::winning_default(fam) {
@@ -264,6 +276,17 @@ pub fn verify_excluded_families(
     cfg: &AppConfig,
 ) -> std::result::Result<(), String> {
     let standby = g.other();
+    if cfg.mode.is_only() {
+        // In an only-mode the manually chosen exit is the sole exit: the
+        // standby must have no default route in either family, not merely for
+        // families the active group cannot carry.
+        for fam in Family::ALL {
+            if snap.group_route(standby, fam).is_some() {
+                return Err(format!("ipv{}_leaked_to_{}", fam.n(), standby.as_str()));
+            }
+        }
+        return Ok(());
+    }
     for fam in crate::network::group_hole_families(snap, g, cfg.strict_dual_stack) {
         if snap.group_route(standby, fam).is_some() {
             return Err(format!("ipv{}_leaked_to_{}", fam.n(), standby.as_str()));
@@ -504,12 +527,7 @@ pub fn rollback_family(fam: Family, previous: Group, target: Group, snap: &LiveS
 /// not exist yet. Parking in that state removes the only working default
 /// route while installing nothing, and the parked `defaultroute=0` survives
 /// in UCI - the WAN then never recovers on its own.
-pub async fn apply_group_holes(
-    _mode: Mode,
-    snap: &LiveSnapshot,
-    cfg: &AppConfig,
-    g: Group,
-) -> bool {
+pub async fn apply_group_holes(mode: Mode, snap: &LiveSnapshot, cfg: &AppConfig, g: Group) -> bool {
     // A UCI section alone is not an exit. fm350 with `enabled=0` leaves its
     // modem/USB sections in /etc/config/network with no device, no address
     // and no route; treating that as "capable" let a rescue park the only
@@ -532,46 +550,59 @@ pub async fn apply_group_holes(
         return false;
     }
     let standby = g.other();
-    for fam in crate::network::group_hole_families(snap, g, cfg.strict_dual_stack) {
-        // Never remove the family's only working default route. If `standby`
-        // currently owns the FIB for this family and `g` has no replacement
-        // route of its own, parking would blackhole the whole box.
-        if crate::network::slot_owner_family(snap, fam) == standby.as_str()
-            && snap.group_route(standby, fam).is_some()
-            && snap.group_route(g, fam).is_none()
+    // Only-mode is an explicit isolation of the entire standby group: park
+    // every family (not just the active group's capability holes), otherwise
+    // the standby's warm metric-50 route remains in the FIB and the kernel
+    // silently falls back to the "disabled" exit when the chosen one drops.
+    let families: Vec<Family> = if mode.is_only() {
+        Family::ALL.to_vec()
+    } else {
+        crate::network::group_hole_families(snap, g, cfg.strict_dual_stack)
+    };
+    for fam in families {
+        let mut standby_devs: Vec<String> = snap.group_devs(standby, fam).to_vec();
+        for d in snap.group_all_devs(standby) {
+            if !standby_devs.iter().any(|x| x == d) {
+                standby_devs.push(d.clone());
+            }
+        }
+        let sec = snap.group_sec(standby, fam).to_string();
+        let mut changed = false;
+        if !sec.is_empty()
+            && uci::uci_get(&format!("network.{sec}.defaultroute")) != "0"
+            && uci::uci_set_commit("network", &format!("network.{sec}.defaultroute"), "0")
+                .await
+                .is_ok()
         {
+            changed = true;
+        }
+        // Delete against the LIVE routes, not the pre-commit snapshot: after
+        // commit_family the previous owner was demoted from metric 10 to 50,
+        // so the snapshot's old metric cannot match the route that is really
+        // in the FIB. Group membership comes from the snapshot; the metric and
+        // gateway come from the live route table.
+        routes::invalidate();
+        for r in routes::show_defaults(fam) {
+            if !standby_devs.iter().any(|d| d == &r.dev) {
+                continue;
+            }
+            let via = r.via.clone().unwrap_or_default();
+            if route_del(fam, &via, &r.dev, r.metric).is_ok() {
+                changed = true;
+            }
+        }
+        if changed {
             log::log_warn(
                 "switch",
                 &format!(
-                    "warning: {} is the only working ipv{} exit; refusing to park it",
+                    "warning: {} isolated {} ipv{} route (mode={})",
+                    g.as_str(),
                     standby.as_str(),
-                    fam.n()
+                    fam.n(),
+                    mode.as_str()
                 ),
             );
-            continue;
         }
-        let sec = snap.group_sec(standby, fam).to_string();
-        if !sec.is_empty() {
-            let _ =
-                uci::uci_set_commit("network", &format!("network.{sec}.defaultroute"), "0").await;
-        }
-        if let Some(line) = snap.group_route(standby, fam) {
-            let _ = route_del(
-                fam,
-                &line.via.clone().unwrap_or_default(),
-                &line.dev,
-                line.metric,
-            );
-        }
-        log::log_warn(
-            "switch",
-            &format!(
-                "warning: {} cannot carry ipv{}; parked the {} route",
-                g.as_str(),
-                fam.n(),
-                standby.as_str()
-            ),
-        );
     }
     true
 }

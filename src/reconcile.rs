@@ -116,6 +116,20 @@ pub async fn align_to(
     force: bool,
 ) -> Result<()> {
     let previous = group.other();
+    // The manually chosen only-mode exit is the highest priority policy:
+    // automatic alignment may repair toward it, but must never align away to
+    // the disabled standby (failover/rescue/split repair).
+    if cfg.mode.is_only() && cfg.mode.primary_group() != group {
+        log::log_info(
+            "reconcile",
+            &format!(
+                "alignment to {} refused: mode={} isolates this standby",
+                group.as_str(),
+                cfg.mode.as_str()
+            ),
+        );
+        return Err(crate::types::Error::switch("only_mode_primary_locked"));
+    }
     if !align_cooldown_ok(cfg, force) {
         log::log_info(
             "reconcile",
@@ -406,7 +420,24 @@ pub async fn reconcile_align(cfg: &AppConfig, snap: &LiveSnapshot, force: bool) 
             "wan" | "modem" => {
                 if let Some(g) = Group::parse(&active) {
                     let standby = g.other();
-                    if crate::health::group_degraded(snap, cfg, g)
+                    if cfg.mode.is_only() {
+                        // Manual only-mode outranks health-based failover: never
+                        // move away from the chosen exit because it looks
+                        // degraded, and restore it immediately (no failback
+                        // confirm wait) if something else currently owns the FIB.
+                        if active == primary.as_str() {
+                            clear_candidate();
+                        } else if network::group_complete_online(
+                            snap,
+                            primary,
+                            cfg.strict_dual_stack,
+                        ) && align_to(cfg, primary, "only_mode_restore", snap, true)
+                            .await
+                            .is_ok()
+                        {
+                            owner = primary.as_str().to_string();
+                        }
+                    } else if crate::health::group_degraded(snap, cfg, g)
                         && network::group_complete_online(snap, standby, cfg.strict_dual_stack)
                     {
                         log::log_info(
@@ -461,7 +492,8 @@ pub async fn reconcile_align(cfg: &AppConfig, snap: &LiveSnapshot, force: bool) 
                     if align_to(cfg, primary, "rescue", snap, force).await.is_ok() {
                         owner = primary.as_str().to_string();
                     }
-                } else if rescue_ready(backup)
+                } else if !cfg.mode.is_only()
+                    && rescue_ready(backup)
                     && network::group_complete_online(snap, backup, cfg.strict_dual_stack)
                     && align_to(cfg, backup, "rescue", snap, force).await.is_ok()
                 {
@@ -487,6 +519,16 @@ pub async fn reconcile_align(cfg: &AppConfig, snap: &LiveSnapshot, force: bool) 
     // down would be worse than the single-family gap.
     if s4 == "none" || s6 == "none" {
         owner = if s4 != "none" { s4.clone() } else { s6.clone() };
+        if cfg.mode.is_only()
+            && owner != primary.as_str()
+            && matches!(owner.as_str(), "wan" | "modem")
+            && network::group_complete_online(snap, primary, cfg.strict_dual_stack)
+            && align_to(cfg, primary, "only_mode_restore", snap, true)
+                .await
+                .is_ok()
+        {
+            owner = primary.as_str().to_string();
+        }
         log::log_info(
             "reconcile",
             &format!("ipv4={s4} ipv6={s6}: only one family has a default route; leaving it alone"),
@@ -499,7 +541,7 @@ pub async fn reconcile_align(cfg: &AppConfig, snap: &LiveSnapshot, force: bool) 
     let mut chosen: Option<Group> = None;
     if network::group_complete(snap, primary, cfg.strict_dual_stack) {
         chosen = Some(primary);
-    } else if network::group_complete(snap, backup, cfg.strict_dual_stack) {
+    } else if !cfg.mode.is_only() && network::group_complete(snap, backup, cfg.strict_dual_stack) {
         chosen = Some(backup);
     }
     if let Some(chosen) = chosen {
@@ -565,6 +607,18 @@ pub async fn reconcile_body(cfg: &AppConfig, snap: &LiveSnapshot, force: bool) -
 
     remember_routes(snap);
     transaction::maintain_warm_routes(cfg.mode, snap, cfg);
+    // Only-mode isolation is a standing invariant, not just a switch-time
+    // action: if netifd (or an older layout) re-adds a standby default route
+    // later, park it again before any alignment decision.
+    if cfg.mode.is_only() {
+        let primary = cfg.mode.primary_group();
+        if !transaction::apply_group_holes(cfg.mode, snap, cfg, primary).await {
+            log::log_info(
+                "reconcile",
+                "only-mode isolation deferred: primary has no usable family",
+            );
+        }
+    }
     reconcile_align(cfg, snap, force).await?;
     transaction::reap_orphan_routes();
     Ok(())

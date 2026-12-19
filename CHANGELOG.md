@@ -2,6 +2,28 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [v1.9.1-r3] — 2026-12-19
+
+LuCI 页面排版与状态显示重做；手动唯一出口改为最高优先级并修复多条会阻塞/覆盖独占策略的后端路径。
+
+### 变更
+
+- **LuCI 视觉与排版**：重写页面样式与底部操作区层级。顶部 Hero 看板增加出口语义色条与响应式堆叠；出口卡片补充链路健康探测徽标、协议状态徽标与更清晰的选中/运行态边框；「设为首选出口」「仅用此出口」改为等高双按钮并区分主次与危险级别；底部状态与操作拆分为「同步状态 + 说明 + 操作按钮」两层，移动端自动单列全宽；完善暗黑模式、键盘焦点、选中态可读性与加载骨架样式。
+- **手动唯一出口最高优先级**：`仅用此出口` 点击即调用 `set <mode>`，不再依赖底部“保存并应用策略”，也不再因 `switchBusy/applying` 被静默拦截；在自动切换或对齐进行中点击会立即下发并抢占，界面显示最高优先级提示与进度。
+
+### 修复
+
+- **对齐任务期间手动请求被吞**：`cmd_set` 原先只要 `switch_in_progress()` 就返回 `rc=3` 并假设在飞任务会读取 `requested_mode`，但 align/reconcile 不会做这种 pickup，导致用户在自动对齐期间选择唯一出口时请求被静默丢弃。现在仅对真正的 switch worker 做委派；align 占状态时立即排队/启动 switch worker 等锁执行。switch worker 等待锁期间会先采纳最新 `requested_mode/gen`，并且每轮都重新加载配置，避免用旧模式回滚或先执行过期请求。
+- **独占模式未隔离备用的直接路由**：`apply_group_holes` 的 `_mode` 参数此前未生效，且按 commit 前快照的旧 metric 删除路由（commit 后备用已降为 metric 50）导致删不掉；现在独占模式对所有协议族把备用的 `defaultroute=0` 并依据实时 FIB 删除其默认路由，`verify_commit` 也要求备用在 IPv4/IPv6 都无默认路由。
+- **独占模式被自动降级切走**：`reconcile_align` 在首选出口被健康判定为 degraded 时仍会 failover 到备用；现在 `is_only()` 下禁止向备用对齐（`align_to` 亦拒绝）、不做健康 failover、不等待 failback 确认，并在每次 reconcile 持续执行独占隔离；split/rescue 分支同样不会选择备用。
+- **strict=0 单栈独占出口仍被 IPv6 阻塞**：目标出口的 IPv6 section 存在但无可用默认路由时，`verify_group_priority` 会报 `ipv6_no_default_route` 导致回滚；现在 `strict_dual_stack=0` 下将其视为可用的单栈出口，同时把缺失协议族纳入 hole 停靠（`group_hole_families`），确保不会产生 IPv6 分流或泄漏。`prepare_group` 也按策略只在目标为当前出口时打开 `defaultroute`。
+
+### 测试
+
+- `cargo fmt --check`、`cargo clippy --all-targets --offline -- -D warnings`、`cargo test --offline -- --test-threads=1`：41 单元 + 24 集成全部通过。
+- 新增回归：对齐进行中手动 `set` 不被丢弃；独占模式首选 degraded 时不 failover 且双族备用全部 `defaultroute=0`；strict=0 单栈独占出口缺少 IPv6 可提交、但备用 IPv6 泄漏仍拒绝。
+- `node --check`、`node tests/svg_audit.js ...`、`node tests/test_exit_card.js ...`（149 项）及 `tools/check_catalog.py` / `sync_po.py --check` 通过；Chromium 实际渲染桌面/移动/暗黑/切换中/独占模式页面检查。
+
 ## [v1.9.1-r2] — 2026-12-19
 
 后端异步化改造（Tokio current-thread 运行时）并修复健康状态被定向刷新覆盖导致的两个现场问题。

@@ -196,7 +196,9 @@ pub async fn prepare_group(g: Group, mode: Mode, snap: &LiveSnapshot) {
         if let Some(line) = transaction::network_option_setline(sec, "metric", &metric) {
             lines.push(line);
         }
-        if let Some(line) = transaction::network_option_setline(sec, "defaultroute", "1") {
+        let defaultroute = transaction::policy_group_defaultroute(mode, g).to_string();
+        if let Some(line) = transaction::network_option_setline(sec, "defaultroute", &defaultroute)
+        {
             lines.push(line);
         }
         if fam == Family::V6 {

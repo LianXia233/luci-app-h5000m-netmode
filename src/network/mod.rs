@@ -780,11 +780,23 @@ pub fn group_complete_online(snap: &LiveSnapshot, g: Group, strict_dual_stack: b
     true
 }
 
-/// Families this group cannot carry at all (for the opt-out hole parking).
+/// Families that must not leak through the standby for this exit.
+///
+/// A family is a hole when the active group cannot carry it at all, and — in
+/// non-strict mode — also when it has a capable IPv6 section but no working
+/// IPv6 default route at commit time. Strict=0 means "IPv6 is an enhancement,
+/// never a gateway gate"; the active exit then deliberately runs single-stack
+/// and the standby's IPv6 default has to be parked instead of silently
+/// carrying IPv6 on a different uplink (split egress).
 pub fn group_hole_families(snap: &LiveSnapshot, g: Group, strict_dual_stack: bool) -> Vec<Family> {
     Family::ALL
         .into_iter()
-        .filter(|fam| !group_family_required(snap, g, *fam, strict_dual_stack))
+        .filter(|fam| {
+            !group_family_required(snap, g, *fam, strict_dual_stack)
+                || (!strict_dual_stack
+                    && *fam == Family::V6
+                    && snap.group_route(g, Family::V6).is_none())
+        })
         .collect()
 }
 

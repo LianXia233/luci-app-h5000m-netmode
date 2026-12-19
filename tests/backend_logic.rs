@@ -945,3 +945,161 @@ fn ipv6_failure_does_not_degrade_an_exit_when_not_strict() {
     });
     s.cleanup();
 }
+
+// ---------------------------------------------------------------------------
+// 18. manual only-mode is the highest priority override
+// ---------------------------------------------------------------------------
+
+/// A manual `set` arriving while an align/reconcile task is registered as
+/// running must not be answered "busy" and forgotten: align never re-reads
+/// `requested_mode`, so `cmd_set` has to start a worker instead of deferring
+/// to it. In this fixture the target already governs the FIB, so the worker
+/// reaches the fast no-op commit path.
+#[test]
+fn set_is_not_dropped_while_an_align_task_is_running() {
+    let _g = file_lock().lock().unwrap_or_else(|e| e.into_inner());
+    let s = Scenario::new("align-busy-only");
+    s.standard_network();
+    s.settings(&[
+        ("mode", "wan_only"),
+        ("health_check", "0"),
+        ("probe_attempts", "0"),
+    ]);
+    s.netdev("wan0", 1);
+    s.netdev("modem0", 1);
+    s.addrs4(&[("wan0", "192.168.88.187")]);
+    s.addrs6(&[("wan0", "2409:8800::187", false)]);
+    // Only the chosen exit owns default routes: this is the already-governed
+    // state the no-op path accepts.
+    s.routes4(&[("wan0", "192.168.88.1", 10)]);
+    s.routes6(&[("wan0", "fe80::1", 10, "")]);
+    s.ubus_section("wan", true, false, "wan0");
+    s.ubus_section("wan6", true, false, "wan0");
+    // Simulate a reconcile/align task that published its state and pid but
+    // does not loop for newer requests.
+    s.state_write(&[
+        ("state", "SWITCHING"),
+        ("kind", "align"),
+        ("target", "wan"),
+        ("pid", &std::process::id().to_string()),
+        ("gen", "10"),
+    ]);
+
+    let rc = s.run(&["set", "wan_only", "--wait"]);
+    assert_eq!(rc, 0, "the manual request must execute, not defer to align");
+    assert_eq!(s.state("requested_by"), "luci");
+    assert_eq!(s.state("state"), "COMMITTED");
+    assert_eq!(s.state("applied_mode"), "wan_only");
+    s.cleanup();
+}
+
+/// Only-mode is a manual override: a degraded chosen exit must not be failed
+/// over to the standby, and both standby families are parked (defaultroute=0)
+/// even though the active exit is dual-stack capable.
+#[test]
+fn only_mode_reconcile_never_fails_over_and_parks_the_whole_standby() {
+    let _g = file_lock().lock().unwrap_or_else(|e| e.into_inner());
+    let s = Scenario::new("only-priority");
+    both_up_scenario(&s);
+    s.settings(&[
+        ("mode", "wan_only"),
+        ("health_check", "0"),
+        ("probe_attempts", "0"),
+    ]);
+    // The wired exit is the one the user manually chose, and the cached health
+    // says it is degraded while the standby modem is healthy and complete.
+    std::fs::write(
+        s.path("health"),
+        "wan=0\nwan_fail=3\nwan6=0\nwan6_fail=3\nmodem=1\nmodem6=1\n",
+    )
+    .unwrap();
+
+    s.run(&["reconcile"]);
+    assert_eq!(
+        s.state("last_align_target"),
+        "",
+        "only-mode must not align away to the healthy standby"
+    );
+    assert_eq!(s.state("last_align_reason"), "");
+    let ops = s.uci_ops();
+    assert!(
+        ops.iter().any(|l| l == "set network.modem0.defaultroute=0"),
+        "standby IPv4 must be parked in only-mode: {ops:?}"
+    );
+    assert!(
+        ops.iter()
+            .any(|l| l == "set network.modem0_6.defaultroute=0"),
+        "standby IPv6 must be parked in only-mode: {ops:?}"
+    );
+    assert!(
+        !ops.iter().any(
+            |l| l == "set network.wan.defaultroute=0" || l == "set network.wan6.defaultroute=0"
+        ),
+        "the chosen exit itself must stay enabled: {ops:?}"
+    );
+    let out = s.status();
+    assert_eq!(s.status_field(&out, "ipv6_owner"), "wan");
+    assert_eq!(
+        s.status_field(&out, "mode"),
+        "wan_only",
+        "the manual only-mode policy stays in force"
+    );
+    s.cleanup();
+}
+
+/// strict_dual_stack=0: a target whose capable IPv6 section never produced a
+/// route must still commit as a single-stack exit; the missing IPv6 default is
+/// not a rollback reason, while a leaked standby IPv6 route still is.
+#[test]
+fn single_stack_only_exit_commit_tolerates_missing_ipv6_but_not_a_leak() {
+    let _g = file_lock().lock().unwrap_or_else(|e| e.into_inner());
+    let s = Scenario::new("only-v6-missing");
+    s.standard_network();
+    s.settings(&[
+        ("mode", "modem_only"),
+        ("strict_dual_stack", "0"),
+        ("health_check", "0"),
+        ("probe_attempts", "0"),
+    ]);
+    s.netdev("wan0", 1);
+    s.netdev("modem0", 1);
+    s.addrs4(&[("wan0", "192.168.88.187"), ("modem0", "10.13.35.40")]);
+    s.routes4(&[("modem0", "10.13.35.1", 10)]);
+    s.routes6(&[]);
+    s.ubus_section("wan", true, false, "wan0");
+    s.ubus_section("wan6", true, false, "wan0");
+    s.ubus_section("modem0", true, false, "modem0");
+    s.ubus_section("modem0_6", true, false, "modem0");
+    s.apply_env();
+
+    let cfg = h5000m_netmode::config::AppConfig::load();
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("tokio runtime");
+    let snap = rt.block_on(h5000m_netmode::network::read_live_state());
+    let verdict = h5000m_netmode::switch::transaction::verify_commit(
+        &snap,
+        h5000m_netmode::types::Group::Modem,
+        &cfg,
+    );
+    assert!(
+        verdict.is_ok(),
+        "missing IPv6 on a strict=0 single-stack target must not block: {verdict:?}"
+    );
+
+    // If the standby still owns an IPv6 route, that IS a leak and must fail.
+    s.routes6(&[("wan0", "fe80::1", 50, "")]);
+    let snap = rt.block_on(h5000m_netmode::network::read_live_state());
+    let verdict = h5000m_netmode::switch::transaction::verify_commit(
+        &snap,
+        h5000m_netmode::types::Group::Modem,
+        &cfg,
+    );
+    let err = verdict.expect_err("a leaked standby IPv6 route must be rejected");
+    assert!(
+        err.contains("ipv6_leaked_to_wan"),
+        "unexpected rejection reason: {err}"
+    );
+    s.cleanup();
+}
