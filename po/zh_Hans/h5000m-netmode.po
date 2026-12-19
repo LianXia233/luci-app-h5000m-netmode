@@ -204,6 +204,24 @@ msgstr "后端未响应，物理接口列表不可用"
 msgid "后端未报告任何可用物理接口"
 msgstr "后端未报告任何可用物理接口"
 
+msgid "手动指定该出口对应的物理接口"
+msgstr "手动指定该出口对应的物理接口"
+
+msgid "选择接口"
+msgstr "选择接口"
+
+msgid "当前"
+msgstr "当前"
+
+msgid "已占用"
+msgstr "已占用"
+
+msgid "该接口已绑定到另一出口"
+msgstr "该接口已绑定到另一出口"
+
+msgid "选择物理接口"
+msgstr "选择物理接口"
+
 msgid "该映射由用户手动指定"
 msgstr "该映射由用户手动指定"
 

@@ -245,23 +245,40 @@ return view.extend({
 			'}',
 			'.h5net .h5net-device-row label{font-size:12px;font-weight:650;color:var(--h5-text-sub);white-space:nowrap}',
 			'.h5net .h5net-device-empty{font-size:12px;color:var(--h5-text-muted);font-style:italic}',
-			'.h5net .h5net-selectwrap{position:relative;flex:1;min-width:0;display:flex;align-items:center}',
-			'.h5net .h5net-selectwrap:after{',
-				'content:"";position:absolute;right:13px;top:50%;width:7px;height:7px;',
-				'border-right:2px solid var(--h5-text-sub);border-bottom:2px solid var(--h5-text-sub);',
-				'transform:translateY(-70%) rotate(45deg);pointer-events:none;opacity:.8;',
+			'.h5net .h5net-card.menu-open{z-index:30;transform:none}',
+			'@media(hover:hover){.h5net .h5net-card.menu-open:hover{transform:none}}',
+			'.h5net .h5net-select{position:relative;flex:1;min-width:0}',
+			'.h5net .h5net-select-trigger{',
+				'position:relative;display:flex;align-items:center;gap:8px;width:100%;min-width:0;min-height:40px;',
+				'padding:8px 34px 8px 11px;border:1px solid var(--h5-card-border-strong);border-radius:10px;',
+				'background:var(--h5-card-bg);color:var(--h5-text-main);font-family:inherit;font-size:13.5px;font-weight:650;',
+				'line-height:1.4;text-align:left;cursor:pointer;outline:none;-webkit-appearance:none;appearance:none;',
+				'box-shadow:none;-webkit-tap-highlight-color:transparent;transition:border-color .16s,box-shadow .16s,background-color .16s;',
 			'}',
-			'.h5net .h5net-device-row select{',
-				'flex:1;width:100%;min-width:0;min-height:40px;padding:8px 34px 8px 11px;',
-				'border:1px solid var(--h5-card-border-strong);border-radius:9px;',
-				'-webkit-appearance:none!important;-moz-appearance:none!important;appearance:none!important;',
-				'background-color:var(--h5-card-bg)!important;background-image:none!important;',
-				'font-family:inherit;font-size:14px;font-weight:650;line-height:1.4;color:var(--h5-text-main)!important;',
-				'cursor:pointer;outline:none;transition:border-color .15s,box-shadow .15s;',
-			'}',
-			'.h5net .h5net-device-row select:focus{border-color:var(--h5-blue);box-shadow:0 0 0 3px var(--h5-blue-glow);background-image:none!important}',
-			'.h5net .h5net-device-row select:disabled{opacity:.62;cursor:default}',
-			'.h5net .h5net-device-row select option{background-color:var(--h5-card-bg);color:var(--h5-text-main);font-size:15px}',
+			'@media(hover:hover){.h5net .h5net-select-trigger:hover:not(:disabled){border-color:var(--h5-blue);background:var(--h5-surface-hover)}}',
+			'.h5net .h5net-select-trigger:focus-visible,.h5net .h5net-select.open .h5net-select-trigger{border-color:var(--h5-blue);box-shadow:0 0 0 3px var(--h5-blue-glow);background:var(--h5-card-bg)}',
+			'.h5net .h5net-select-trigger:disabled{opacity:.62;cursor:not-allowed}',
+			'.h5net .h5net-select-val{display:flex;align-items:center;gap:7px;flex:1;min-width:0;overflow:hidden}',
+			'.h5net .h5net-select-dev{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;font-weight:700;letter-spacing:.01em}',
+			'.h5net .h5net-select-dev.is-empty{font-family:inherit;font-size:13px;font-weight:600;color:var(--h5-text-muted)}',
+			'.h5net .h5net-select-chev{position:absolute;right:13px;top:50%;width:7px;height:7px;border-right:2px solid var(--h5-text-sub);border-bottom:2px solid var(--h5-text-sub);transform:translateY(-70%) rotate(45deg);pointer-events:none;opacity:.8;transition:transform .18s,border-color .18s}',
+			'.h5net .h5net-select.open .h5net-select-chev{transform:translateY(-20%) rotate(-135deg);border-color:var(--h5-blue)}',
+			'.h5net .h5net-select-scrim{position:fixed;inset:0;z-index:70;background:transparent}',
+			'.h5net .h5net-select-menu{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:71;padding:6px;border-radius:14px;background:var(--h5-card-bg);border:1px solid var(--h5-card-border);box-shadow:0 18px 40px -16px rgba(15,23,42,0.42);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);max-height:250px;overflow-y:auto;overscroll-behavior:contain;animation:h5net-menu-in .14s ease-out}',
+			'.h5net .h5net-select-opt{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:38px;padding:8px 10px;border:0;border-radius:9px;background:transparent;color:var(--h5-text-main);font-family:inherit;font-size:13px;font-weight:650;line-height:1.4;text-align:left;cursor:pointer;outline:none;box-shadow:none;-webkit-appearance:none;appearance:none;-webkit-tap-highlight-color:transparent;transition:background-color .12s,color .12s}',
+			'.h5net .h5net-select-opt + .h5net-select-opt{margin-top:2px}',
+			'@media(hover:hover){.h5net .h5net-select-opt:hover:not(:disabled){background:var(--h5-surface-hover)}}',
+			'.h5net .h5net-select-opt:focus-visible{background:var(--h5-surface-hover);box-shadow:inset 0 0 0 2px var(--h5-blue-glow)}',
+			'.h5net .h5net-select-opt.is-selected,.h5net .h5net-select-opt.is-selected:hover{background:var(--h5-blue-soft);color:var(--h5-blue)}',
+			'.h5net .h5net-select-opt:disabled{opacity:.52;cursor:not-allowed}',
+			'.h5net .h5net-select-opt-main{display:flex;align-items:center;gap:7px;min-width:0}',
+			'.h5net .h5net-select-opt-dev{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;font-weight:700;letter-spacing:.01em}',
+			'.h5net .h5net-select-opt-tag{flex:none;padding:2px 6px;border-radius:999px;background:var(--h5-surface-subtle);color:var(--h5-text-muted);font-family:inherit;font-size:10.5px;font-weight:650;line-height:1.4;white-space:nowrap}',
+			'.h5net .h5net-select-opt.is-selected .h5net-select-opt-tag{background:rgba(37,99,235,0.14);color:var(--h5-blue)}',
+			'.h5net .h5net-select-opt-check{position:relative;flex:none;width:14px;height:14px;color:var(--h5-blue);opacity:0}',
+			'.h5net .h5net-select-opt.is-selected .h5net-select-opt-check{opacity:1}',
+			'.h5net .h5net-select-opt-check:before{content:"";position:absolute;left:3px;top:1px;width:5px;height:9px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg)}',
+			'@keyframes h5net-menu-in{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}',
 			'.h5net .h5net-cardfoot{margin-top:14px;padding-top:14px;border-top:1px dashed var(--h5-card-border);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.18fr);gap:10px;align-items:stretch}',
 			'.h5net .h5net-pick,.h5net .h5net-link{',
 				'min-height:40px;display:inline-flex;align-items:center;justify-content:center;text-align:center;',
@@ -443,9 +460,13 @@ return view.extend({
 				'.h5net .h5net-note{padding:12px 14px}',
 				// iOS Safari 会对 <16px 的表单控件聚焦时自动放大页面（用户截图里
 				// 整个下拉框被放大到遮住卡片即由此触发）；移动端强制 16px。
-				'.h5net .h5net-device-row select{font-size:16px;min-height:44px}',
+				'.h5net .h5net-select-trigger{min-height:44px;font-size:14px}',
+				'.h5net .h5net-select-dev{font-size:13px}',
+				'.h5net .h5net-select-menu{top:calc(100% + 8px);border-radius:16px;padding:6px}',
+				'.h5net .h5net-select-opt{min-height:46px;padding:10px 12px;font-size:14px}',
+				'.h5net .h5net-select-opt-dev{font-size:13px}',
 			'}',
-			'@media(pointer:coarse){.h5net .h5net-device-row select{font-size:16px;min-height:44px}}',
+			'@media(pointer:coarse){.h5net .h5net-select-trigger{min-height:44px}}',
 		].join(''));
 	},
 
@@ -882,25 +903,121 @@ return view.extend({
 
 	onDeviceChange: function(role, ev) {
 		if (ev) ev.stopPropagation();
-		var dev = ev.target.value;
+		var dev = (ev && ev.target && ev.target.value !== undefined) ? ev.target.value : ev;
+		return this.applyDeviceChoice(role, dev);
+	},
+
+	applyDeviceChoice: function(role, dev) {
 		if (!dev || this.applying || this.switchRunning()) return;
 
 		// 后端 set-device-map 对双角色冲突（wan 与 modem 绑到同一物理口）直接
 		// 拒绝并返回 64。前端在这里做同一判定并提前拦截：不弹令人生畏的失败
-		// 通知，而是把下拉框弹回原值，就地说明原因。旧版会悄悄把另一角色"顶"
-		// 成别的接口——那是一次用户没有批准的写操作，且顶出来的值可能是空，
-		// 留下 half-configured 的映射。
+		// 通知，而是保持原值并说明原因。旧版会悄悄把另一角色"顶"成别的接口——
+		// 那是一次用户没有批准的写操作，且顶出来的值可能是空。
 		var otherRole = role === 'wan' ? 'modem' : 'wan';
 		if ((this.pendingDeviceMap || {})[otherRole] === dev) {
 			ui.addNotification(null, E('p',
 				_('接口 %s 已绑定到另一角色。WAN 与 5G 必须使用不同的物理接口。').format(dev)), 'warning');
-			ev.target.value = this.pendingDeviceMap[role] || '';
+			return;
+		}
+
+		if ((this.pendingDeviceMap || {})[role] === dev) {
+			this.deviceMenu = '';
+			this.repaint();
 			return;
 		}
 
 		this.pendingDeviceMap[role] = dev;
 		this.deviceDirty = true;
+		this.deviceMenu = '';
 		this.repaint();
+	},
+
+	chooseDevice: function(kind, dev, ev) {
+		if (ev) { ev.stopPropagation(); ev.preventDefault(); }
+		return this.applyDeviceChoice(kind, dev);
+	},
+
+	focusDeviceTrigger: function(kind) {
+		try {
+			var el = document.getElementById('h5net-select-trigger-' + kind);
+			if (el && typeof el.focus === 'function') el.focus({ preventScroll: true });
+		} catch (e) {}
+	},
+
+	focusDeviceOption: function(kind, where) {
+		var menu = document.getElementById('h5net-select-menu-' + kind);
+		if (!menu) return;
+		var opts = Array.prototype.slice.call(menu.querySelectorAll('.h5net-select-opt:not(:disabled)'));
+		if (!opts.length) return;
+		var target;
+		if (where === 'last') target = opts[opts.length - 1];
+		else if (where === 'selected') target = menu.querySelector('.h5net-select-opt.is-selected:not(:disabled)') || opts[0];
+		else target = opts[0];
+		try { target.focus({ preventScroll: true }); } catch (e) { try { target.focus(); } catch (e2) {} }
+	},
+
+	closeDeviceMenu: function(restoreFocus, ev) {
+		if (ev) { ev.stopPropagation(); ev.preventDefault(); }
+		var had = this.deviceMenu;
+		if (!had) return;
+		this.deviceMenu = '';
+		this.repaint();
+		if (restoreFocus) this.focusDeviceTrigger(had);
+	},
+
+	toggleDeviceMenu: function(kind, ev) {
+		if (ev) { ev.stopPropagation(); ev.preventDefault(); }
+		if (this.applying) return;
+		if (this.deviceMenu === kind) {
+			this.closeDeviceMenu(true);
+			return;
+		}
+		this.deviceMenu = kind;
+		this.repaint();
+		this.focusDeviceOption(kind, 'selected');
+	},
+
+	deviceTriggerKeydown: function(kind, ev) {
+		if (!ev) return;
+		if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+			ev.preventDefault();
+			ev.stopPropagation();
+			var wasOpen = this.deviceMenu === kind;
+			if (!wasOpen) {
+				this.deviceMenu = kind;
+				this.repaint();
+			}
+			this.focusDeviceOption(kind, (ev.key === 'ArrowUp' || !wasOpen) ? (ev.key === 'ArrowUp' ? 'last' : 'selected') : (ev.key === 'ArrowUp' ? 'last' : 'first'));
+		} else if (ev.key === 'Escape' && this.deviceMenu === kind) {
+			ev.preventDefault();
+			ev.stopPropagation();
+			this.closeDeviceMenu(true);
+		}
+	},
+
+	deviceOptionKeydown: function(kind, ev) {
+		if (!ev) return;
+		var menu = document.getElementById('h5net-select-menu-' + kind);
+		if (!menu) return;
+		var opts = Array.prototype.slice.call(menu.querySelectorAll('.h5net-select-opt:not(:disabled)'));
+		if (!opts.length) return;
+		var idx = opts.indexOf(ev.currentTarget);
+		if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+			ev.preventDefault();
+			ev.stopPropagation();
+			var next = ev.key === 'ArrowDown' ? (idx + 1) % opts.length : (idx - 1 + opts.length) % opts.length;
+			try { opts[next].focus({ preventScroll: true }); } catch (e) { opts[next].focus(); }
+		} else if (ev.key === 'Home' || ev.key === 'End') {
+			ev.preventDefault();
+			ev.stopPropagation();
+			var target = ev.key === 'Home' ? opts[0] : opts[opts.length - 1];
+			try { target.focus({ preventScroll: true }); } catch (e) { target.focus(); }
+		} else if (ev.key === 'Escape') {
+			ev.preventDefault();
+			ev.stopPropagation();
+			this.closeDeviceMenu(true);
+		}
 	},
 
 	deviceDropdown: function(kind) {
@@ -922,6 +1039,87 @@ return view.extend({
 		}
 
 		var stop = function(ev) { ev.stopPropagation(); };
+		var open = this.deviceMenu === kind;
+		var disabled = this.applying || this.switchRunning();
+		var otherRole = kind === 'wan' ? 'modem' : 'wan';
+		var otherDev = (this.pendingDeviceMap || {})[otherRole] || '';
+		var otherLabel = otherRole === 'modem' ? '5G' : 'WAN';
+		var self = this;
+
+		var trigger = E('button', {
+			'class': 'h5net-select-trigger',
+			'type': 'button',
+			id: 'h5net-select-trigger-' + kind,
+			'aria-haspopup': 'listbox',
+			'aria-expanded': open ? 'true' : 'false',
+			'aria-controls': open ? 'h5net-select-menu-' + kind : null,
+			'title': _('手动指定该出口对应的物理接口'),
+			'disabled': disabled ? 'disabled' : null,
+			'click': L.bind(this.toggleDeviceMenu, this, kind),
+			'keydown': L.bind(this.deviceTriggerKeydown, this, kind)
+		}, [
+			E('span', { 'class': 'h5net-select-val' }, [
+				E('span', { 'class': 'h5net-select-dev' + (currentDev ? '' : ' is-empty') },
+					currentDev || _('选择接口'))
+			]),
+			E('span', { 'class': 'h5net-select-chev', 'aria-hidden': 'true' })
+		]);
+
+		var menu = null;
+		if (open) {
+			var scrim = E('div', {
+				'class': 'h5net-select-scrim',
+				'aria-hidden': 'true',
+				'click': L.bind(this.closeDeviceMenu, this, false),
+				'pointerdown': stop,
+				'touchstart': stop
+			});
+			var options = devices.map(function(dev) {
+				var selected = dev === currentDev;
+				var usedByOther = !selected && dev === otherDev;
+				var tags = [];
+				if (selected) {
+					tags.push(E('span', { 'class': 'h5net-select-opt-tag' }, _('当前')));
+				} else if (usedByOther) {
+					tags.push(E('span', { 'class': 'h5net-select-opt-tag' }, otherLabel + ' ' + _('已占用')));
+				}
+				return E('button', {
+					'class': 'h5net-select-opt' + (selected ? ' is-selected' : '') + (usedByOther ? ' is-used' : ''),
+					'type': 'button',
+					'role': 'option',
+					'aria-selected': selected ? 'true' : 'false',
+					'disabled': usedByOther ? 'disabled' : null,
+					'title': usedByOther ? _('该接口已绑定到另一出口') : null,
+					'click': L.bind(self.chooseDevice, self, kind, dev),
+					'keydown': L.bind(self.deviceOptionKeydown, self, kind)
+				}, [
+					E('span', { 'class': 'h5net-select-opt-main' }, [
+						E('span', { 'class': 'h5net-select-opt-dev' }, dev)
+					].concat(tags)),
+					E('span', { 'class': 'h5net-select-opt-check', 'aria-hidden': 'true' })
+				]);
+			});
+			menu = E('div', {
+				'class': 'h5net-select-menu',
+				id: 'h5net-select-menu-' + kind,
+				'role': 'listbox',
+				'aria-label': _('选择物理接口'),
+				'click': stop,
+				'pointerdown': stop,
+				'touchstart': stop
+			}, options);
+		}
+
+		var selectChildren = [ trigger ];
+		if (scrim) selectChildren.push(scrim);
+		if (menu) selectChildren.push(menu);
+		var select = E('div', {
+			'class': 'h5net-select' + (open ? ' open' : ''),
+			'click': stop,
+			'pointerdown': stop,
+			'touchstart': stop
+		}, selectChildren);
+
 		return E('div', {
 			'class': 'h5net-device-row',
 			'click': stop,
@@ -929,21 +1127,7 @@ return view.extend({
 			'touchstart': stop
 		}, [
 			E('label', {}, _('绑定物理接口')),
-			E('span', { 'class': 'h5net-selectwrap' }, [
-				E('select', {
-					'change': L.bind(this.onDeviceChange, this, kind),
-					'click': stop,
-					'mousedown': stop,
-					'pointerdown': stop,
-					'touchstart': stop,
-					'disabled': this.applying ? 'disabled' : null
-				}, devices.map(function(dev) {
-					return E('option', {
-						'value': dev,
-						'selected': dev === currentDev ? 'selected' : null
-					}, dev);
-				}))
-			]),
+			select,
 			source ? E('span', {
 				'class': 'h5net-dev-src',
 				'title': source === 'manual' ? _('该映射由用户手动指定') : _('该映射由后端按接口角色自动判定')
@@ -971,7 +1155,7 @@ return view.extend({
 		var health = this.healthState(data, kind);
 		var busy = this.switchBusy(data) || this.applying;
 		var cls = 'h5net-card ' + (modem ? 'modem' : 'wan') + (selected ? ' selected' : ' unselected') + ((active4 || active6) ? ' active' : '')
-			+ (busy ? ' switching' : '');
+			+ (busy ? ' switching' : '') + (this.deviceMenu === kind ? ' menu-open' : '');
 		var onlyTitle = isOnly ? _('当前已是唯一出口，备用链路已隔离')
 			: (busy ? _('立即设为唯一出口并抢占当前切换任务（最高优先级）')
 				: _('将该链路设为唯一出口，另一条链路将被完全隔离，无自动故障切换保护'));
@@ -1553,6 +1737,7 @@ return view.extend({
 
 		var token = this.applyToken = (this.applyToken || 0) + 1;
 		this.applying = true;
+		this.deviceMenu = '';
 		this.applyingPriorityMode = priority ? this.pendingMode : null;
 		this.switchDismissed = null;
 		this.repaint();
@@ -2309,6 +2494,7 @@ return view.extend({
 			this.applying ? '1' : '0',
 			this.applyingPriorityMode || '',
 			this.deviceDirty ? '1' : '0',
+			this.deviceMenu || '',
 		].join('\u0001');
 	},
 
@@ -2351,11 +2537,11 @@ return view.extend({
 				}
 			}
 			this.statusReady = true;
-			this.repaint(true);
+			this.repaint(!this.deviceMenu);
 		}, this)).catch(L.bind(function() {
 			// 也把页面放出来：一次失败不该让用户永远停在骨架屏上。
 			this.statusReady = true;
-			this.repaint(true);
+			this.repaint(!this.deviceMenu);
 		}, this));
 	},
 
@@ -2412,6 +2598,7 @@ return view.extend({
 		this.applyingPriorityMode = null;
 		this.applyToken = 0;
 		this.deviceDirty = false;
+		this.deviceMenu = '';
 
 		var dm = this.deviceMap || {};
 		this.pendingDeviceMap = { wan: dm.wan || '', modem: dm.modem || '' };
