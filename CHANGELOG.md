@@ -2,6 +2,22 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [v1.9.1-r4] — 2026-12-19
+
+修复 LuCI 物理接口下拉框的候选与移动端显示问题，并为前端视图加入版本缓存戳。
+
+### 修复
+
+- **下拉框列出 LAN 桥接口**：`list-devices` 只按接口名前缀筛选，把 `br-lan` 端口 `eth1` 也放进了 WAN/5G 绑定候选。现在跳过带 `master`/`brport`/`upper_*` 的桥/绑定从接口以及带 `lower_*` 的 VLAN 等叠加设备，只返回物理上行口（实机为 `eth0`、`eth2`）。
+- **移动端下拉框放大/样式异常**：移动端 `<select>` 字号低于 16px 会触发 iOS Safari 聚焦自动放大，且 Aurora 主题的 `select` 箭头/背景规则与页面自绘样式冲突。现在统一 `appearance:none`、清除主题背景图并用 CSS 自绘下拉箭头；移动端/粗指针设备强制 16px 字号；`option` 显式设置前景/背景色；下拉交互补全 `pointerdown`/`touchstart` 阻止冒泡，避免误触卡片切换。
+- **前端视图无缓存失效**：LuCI 加载视图时查询串 `?v=` 取的是 LuCI 自身版本，更新插件 JS 后浏览器仍可能命中旧缓存。菜单改用带包版本戳的路径 `h5000m/netmode_v1_9_1_r4`（由 `tools/sync_view_stamp.py` 从 `netmode.js` 同步并校验），每次发版路径变化即可强制拉取新脚本。
+
+### 测试
+
+- 新增 `list_devices_skips_bridge_slaves_and_stacked_links` 单元测试。
+- `cargo fmt --check`、`cargo clippy --all-targets --offline -- -D warnings`、`cargo test --offline -- --test-threads=1` 全部通过。
+- `node --check`、`node tests/svg_audit.js ...`、`node tests/test_exit_card.js ...`、`tools/check_catalog.py`、`tools/sync_po.py --check`、`tools/sync_view_stamp.py --check` 全部通过；Chromium 注入 Aurora 主题复查下拉框样式。
+
 ## [v1.9.1-r3] — 2026-12-19
 
 LuCI 页面排版与状态显示重做；手动唯一出口改为最高优先级并修复多条会阻塞/覆盖独占策略的后端路径。

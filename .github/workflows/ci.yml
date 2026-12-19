@@ -142,8 +142,12 @@ jobs:
             exit 1
           fi
           echo "all shipped scripts are executable"
+      - name: Assert the versioned view cache stamp matches its source
+        run: python3 tools/sync_view_stamp.py --check
       - name: Check LuCI JavaScript syntax
-        run: node --check htdocs/luci-static/resources/view/h5000m/netmode.js
+        run: |
+          node --check htdocs/luci-static/resources/view/h5000m/netmode.js
+          node --check htdocs/luci-static/resources/view/h5000m/netmode_v*.js
       - name: Validate JSON metadata
         run: |
           jq empty root/usr/share/luci/menu.d/luci-app-h5000m-netmode.json

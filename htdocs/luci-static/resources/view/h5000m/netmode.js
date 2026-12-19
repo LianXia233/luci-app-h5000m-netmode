@@ -242,12 +242,23 @@ return view.extend({
 			'}',
 			'.h5net .h5net-device-row label{font-size:12px;font-weight:650;color:var(--h5-text-sub);white-space:nowrap}',
 			'.h5net .h5net-device-empty{font-size:12px;color:var(--h5-text-muted);font-style:italic}',
+			'.h5net .h5net-selectwrap{position:relative;flex:1;min-width:0;display:flex;align-items:center}',
+			'.h5net .h5net-selectwrap:after{',
+				'content:"";position:absolute;right:13px;top:50%;width:7px;height:7px;',
+				'border-right:2px solid var(--h5-text-sub);border-bottom:2px solid var(--h5-text-sub);',
+				'transform:translateY(-70%) rotate(45deg);pointer-events:none;opacity:.8;',
+			'}',
 			'.h5net .h5net-device-row select{',
-				'flex:1;min-width:0;min-height:38px;padding:7px 10px;border:1px solid var(--h5-card-border-strong);border-radius:9px;',
-				'background:var(--h5-card-bg);font-size:12.5px;font-weight:650;color:var(--h5-text-main);',
+				'flex:1;width:100%;min-width:0;min-height:40px;padding:8px 34px 8px 11px;',
+				'border:1px solid var(--h5-card-border-strong);border-radius:9px;',
+				'-webkit-appearance:none!important;-moz-appearance:none!important;appearance:none!important;',
+				'background-color:var(--h5-card-bg)!important;background-image:none!important;',
+				'font-family:inherit;font-size:14px;font-weight:650;line-height:1.4;color:var(--h5-text-main)!important;',
 				'cursor:pointer;outline:none;transition:border-color .15s,box-shadow .15s;',
 			'}',
-			'.h5net .h5net-device-row select:focus{border-color:var(--h5-blue);box-shadow:0 0 0 3px var(--h5-blue-glow)}',
+			'.h5net .h5net-device-row select:focus{border-color:var(--h5-blue);box-shadow:0 0 0 3px var(--h5-blue-glow);background-image:none!important}',
+			'.h5net .h5net-device-row select:disabled{opacity:.62;cursor:default}',
+			'.h5net .h5net-device-row select option{background-color:var(--h5-card-bg);color:var(--h5-text-main);font-size:15px}',
 			'.h5net .h5net-cardfoot{margin-top:14px;padding-top:14px;border-top:1px dashed var(--h5-card-border);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.18fr);gap:10px;align-items:stretch}',
 			'.h5net .h5net-pick,.h5net .h5net-link{',
 				'min-height:40px;display:inline-flex;align-items:center;justify-content:center;text-align:center;',
@@ -349,7 +360,11 @@ return view.extend({
 				'.h5net .h5net-cardfoot{grid-template-columns:1fr}',
 				'.h5net .h5net-foot{padding:14px}',
 				'.h5net .h5net-note{padding:12px 14px}',
-			'}'
+				// iOS Safari 会对 <16px 的表单控件聚焦时自动放大页面（用户截图里
+				// 整个下拉框被放大到遮住卡片即由此触发）；移动端强制 16px。
+				'.h5net .h5net-device-row select{font-size:16px;min-height:44px}',
+			'}',
+			'@media(pointer:coarse){.h5net .h5net-device-row select{font-size:16px;min-height:44px}}',
 		].join(''));
 	},
 
@@ -825,22 +840,29 @@ return view.extend({
 			]);
 		}
 
+		var stop = function(ev) { ev.stopPropagation(); };
 		return E('div', {
 			'class': 'h5net-device-row',
-			'click': function(ev) { ev.stopPropagation(); }
+			'click': stop,
+			'pointerdown': stop,
+			'touchstart': stop
 		}, [
 			E('label', {}, _('绑定物理接口')),
-			E('select', {
-				'change': L.bind(this.onDeviceChange, this, kind),
-				'click': function(ev) { ev.stopPropagation(); },
-				'mousedown': function(ev) { ev.stopPropagation(); },
-				'disabled': this.applying ? 'disabled' : null
-			}, devices.map(function(dev) {
-				return E('option', {
-					'value': dev,
-					'selected': dev === currentDev ? 'selected' : null
-				}, dev);
-			})),
+			E('span', { 'class': 'h5net-selectwrap' }, [
+				E('select', {
+					'change': L.bind(this.onDeviceChange, this, kind),
+					'click': stop,
+					'mousedown': stop,
+					'pointerdown': stop,
+					'touchstart': stop,
+					'disabled': this.applying ? 'disabled' : null
+				}, devices.map(function(dev) {
+					return E('option', {
+						'value': dev,
+						'selected': dev === currentDev ? 'selected' : null
+					}, dev);
+				}))
+			]),
 			source ? E('span', {
 				'class': 'h5net-dev-src',
 				'title': source === 'manual' ? _('该映射由用户手动指定') : _('该映射由后端按接口角色自动判定')

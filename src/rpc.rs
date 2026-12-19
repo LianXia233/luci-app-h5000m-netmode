@@ -43,12 +43,22 @@ fn netdev_exists(dev: &str) -> bool {
     crate::network::sysfs::netdev_exists(dev)
 }
 
-/// `list-devices`: physical netdevs named like the shell's
-/// `ip link show | sed -n 's/^[0-9]*: \([eu][ths][b0-9a-zA-Z.]*\):.*/\1/p' | sort -V`.
+/// `list-devices`: physical uplink candidates, named like the shell's
+/// `ip link show | sed -n 's/^[0-9]*: \([eu][ths][b0-9a-zA-Z.]*\):.*/\1/p' | sort -V`,
+/// but excluding devices that cannot be a WAN/uplink: bridge/bond slaves and
+/// stacked virtual devices (VLANs, macvlan, ...).  On H5000M `eth1` is a
+/// `br-lan` port; offering it in the mapping picker lets the user bind the LAN
+/// bridge member as a WAN and takes the device down.
 fn list_devices() {
+    for d in device_names_in(std::path::Path::new(&crate::network::sysfs::sys_net())) {
+        println!("{d}");
+    }
+}
+
+fn device_names_in(sys_net: &std::path::Path) -> Vec<String> {
     let mut devs: Vec<String> = Vec::new();
-    let Ok(entries) = std::fs::read_dir(crate::network::sysfs::sys_net()) else {
-        return;
+    let Ok(entries) = std::fs::read_dir(sys_net) else {
+        return devs;
     };
     for e in entries.flatten() {
         let name = e.file_name().into_string().unwrap_or_default();
@@ -66,12 +76,29 @@ fn list_devices() {
         if !matches!(second, b't' | b'h' | b's' | b'b') {
             continue;
         }
+        if is_slave_or_stacked(&sys_net.join(&name)) {
+            continue;
+        }
         devs.push(name);
     }
     devs.sort_by(|a, b| version_cmp(a, b));
-    for d in devs {
-        println!("{d}");
+    devs
+}
+
+/// True for a bridge/bond slave (`master`, `brport`, `upper_*`) or a stacked
+/// device riding on another netdev (`lower_*`).  These are links, not the
+/// physical WAN/uplink ports the mapping picker should offer.
+fn is_slave_or_stacked(dev_dir: &std::path::Path) -> bool {
+    if dev_dir.join("master").exists() || dev_dir.join("brport").exists() {
+        return true;
     }
+    let Ok(entries) = std::fs::read_dir(dev_dir) else {
+        return false;
+    };
+    entries.flatten().any(|e| {
+        let n = e.file_name().into_string().unwrap_or_default();
+        n.starts_with("lower_") || n.starts_with("upper_")
+    })
 }
 
 /// BusyBox `sort -V` equivalent for device names.
@@ -945,5 +972,44 @@ async fn dispatch_async(args: &[String]) -> i32 {
             usage();
             64
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::device_names_in;
+
+    fn temp_sys_net(tag: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "h5nm-listdev-{tag}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn list_devices_skips_bridge_slaves_and_stacked_links() {
+        let root = temp_sys_net("filter");
+        for d in ["eth0", "eth2", "eth3"] {
+            std::fs::create_dir_all(root.join(d)).unwrap();
+        }
+        // Bridge/bond port: sysfs exposes master/brport (and upper_*).
+        std::fs::create_dir_all(root.join("eth1/brport")).unwrap();
+        std::fs::create_dir_all(root.join("eth1/master")).unwrap();
+        std::fs::create_dir_all(root.join("eth1/upper_br-lan")).unwrap();
+        // Stacked VLAN on eth0: lower_eth0 is enough to disqualify it.
+        std::fs::create_dir_all(root.join("eth0.10/lower_eth0")).unwrap();
+        // Unrelated names are still excluded by the shell-compatible filter.
+        std::fs::create_dir_all(root.join("wlan0")).unwrap();
+        std::fs::create_dir_all(root.join("br-lan")).unwrap();
+
+        let devs = device_names_in(&root);
+        assert_eq!(devs, vec!["eth0", "eth2", "eth3"]);
+        let _ = std::fs::remove_dir_all(root);
     }
 }

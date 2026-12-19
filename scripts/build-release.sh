@@ -29,6 +29,7 @@ fi
 # released luci-i18n-h5000m-netmode-zh-cn apk contained no .lmo at all.  Failing
 # here costs a second; failing after the SDK build costs five minutes and a release.
 ( cd "${repo_dir}" && python3 tools/check_catalog.py --self-test && python3 tools/check_catalog.py )
+( cd "${repo_dir}" && python3 tools/sync_view_stamp.py --check )
 
 cd "${work_dir}"
 curl -fsSLO "${base_url}/sha256sums"
@@ -155,35 +156,31 @@ test "$(find "${output_dir}" -type f \( -name '*.apk' -o -name '*.ipk' \) | wc -
 #
 #   .pkgdir 是 make 自己的中间产物,路径由 luci.mk 决定,跟打包器格式无关。
 assert_js_unminified() {
-	local src_js packed rel_js total found_any
-	src_js="${repo_dir}/htdocs/luci-static/resources/view/h5000m/netmode.js"
-	rel_js="www/luci-static/resources/view/h5000m/netmode.js"
-	[ -f "${src_js}" ] || {
-		echo "::error::source ${src_js} is missing"; return 1; }
-
-	# 构建时可能同时存在多个 target 目录;逐个查,任一命中即算通过,
-	# 全都没找到才算失败(说明 luci.mk 的暂存布局变了)。
-	total=0
-	found_any=0
-	for packed in $(find "${sdk_dir}/build_dir" -path "*/luci-app-h5000m-netmode/.pkgdir/*/${rel_js}" 2>/dev/null); do
-		found_any=1
-		total=$((total + 1))
-		echo "checking ${packed}"
-		if ! cmp -s "${src_js}" "${packed}"; then
-			echo "::error::staged netmode.js differs from the source - JS minification is back on"
-			echo "  source: $(wc -c < "${src_js}") bytes / $(wc -l < "${src_js}") lines"
-			echo "  staged: $(wc -c < "${packed}") bytes / $(wc -l < "${packed}") lines"
+	local src_js rel_js packed total_src found_any
+	# 检查仓库里所有 netmode*.js：规范源文件 + 带版本缓存戳的菜单入口。
+	local src_files=("${repo_dir}"/htdocs/luci-static/resources/view/h5000m/netmode*.js)
+	for src_js in "${src_files[@]}"; do
+		[ -f "${src_js}" ] || {
+			echo "::error::source ${src_js} is missing"; return 1; }
+		rel_js="www/luci-static/resources/view/h5000m/$(basename "${src_js}")"
+		local found_this=0
+		for packed in $(find "${sdk_dir}/build_dir" -path "*/luci-app-h5000m-netmode/.pkgdir/*/${rel_js}" 2>/dev/null); do
+			found_this=1
+			echo "checking ${packed}"
+			if ! cmp -s "${src_js}" "${packed}"; then
+				echo "::error::staged ${rel_js} differs from the source - JS minification is back on"
+				echo "  source: $(wc -c < "${src_js}") bytes / $(wc -l < "${src_js}") lines"
+				echo "  staged: $(wc -c < "${packed}") bytes / $(wc -l < "${packed}") lines"
+				return 1
+			fi
+		done
+		if [ "${found_this}" -eq 0 ]; then
+			echo "::error::no staged ${rel_js} found under build_dir/*/luci-app-h5000m-netmode/.pkgdir/"
+			echo "  the luci.mk staging layout changed; this assertion needs updating"
 			return 1
 		fi
+		echo "$(basename "${src_js}") is staged unminified ($(wc -c < "${src_js}") bytes)"
 	done
-
-	if [ "${found_any}" -eq 0 ]; then
-		echo "::error::no staged netmode.js found under build_dir/*/luci-app-h5000m-netmode/.pkgdir/"
-		echo "  the luci.mk staging layout changed; this assertion needs updating"
-		return 1
-	fi
-
-	echo "netmode.js is staged unminified (${total} copy/copies, $(wc -c < "${src_js}") bytes)"
 	return 0
 }
 
