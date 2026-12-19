@@ -393,7 +393,7 @@ uci set h5000m_netmode.settings.watcher=0 && uci commit h5000m_netmode   # 停�
 │   └── release.yml                # Release 自动构建
 ├── htdocs/luci-static/resources/view/h5000m/
 │   ├── netmode.js                 # LuCI 前端逻辑（规范源文件）
-│   └── netmode_v1_9_1_r5.js       # 带版本缓存戳的菜单入口副本（tools/sync_view_stamp.py 生成）
+│   └── netmode_v1_9_1_r6.js       # 带版本缓存戳的菜单入口副本（tools/sync_view_stamp.py 生成）
 ├── po/zh_Hans/                    # 简体中文语言包
 ├── root/etc/
 │   ├── config/h5000m_netmode      # UCI 配置文件
